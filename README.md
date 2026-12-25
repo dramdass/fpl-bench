@@ -173,3 +173,31 @@ participating starters. None are historical results.
   forecasting baseline candidates. Compare matched rows, exact cutoffs,
   season splits and common support; keep forecast accuracy separate
   from decision utility. No baseline performance claim is made here.
+
+### Model and decision-policy comparison protocol
+
+Use the same eligible observations, rules, deadlines, action schema, oracle
+cases and scenario draws for every contender. Freeze the prompt/harness,
+tool permissions, compute/token budget and available forecasts. Compare one
+factor at a time:
+
+- decision model/provider with the same forecast and harness;
+- deterministic optimizer/search or hand-written policy against the same
+  model and inputs;
+- prediction model with the decision policy held constant;
+- harness or tool access with model and forecast fixed.
+
+Record model/version, policy/harness revision, seed, prompt and input hashes,
+compute/token/cost budgets and actual usage and latency, alongside ATIF
+decision traces. Report legality and missing-action coverage, matched
+common-support net points and uncertainty grouped by observation. Evaluate
+rank or mini-league objectives only when a verified real environment and
+opponent data support them. The current synthetic fixture policies do not
+measure model quality, latency, cost or rank.
+
+Historical results may have been memorized by pretrained models even with
+a correct data cutoff. Keep prospective tasks frozen before live deadlines
+and synthetic counterfactuals as separate evaluation arms; do not call
+historic replay proof of forward-looking skill. First gate is simulator
+parity, then timestamp/coverage audit, then matched baseline comparisons,
+then isolated candidate execution and prospective policy learning.
