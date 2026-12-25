@@ -15,6 +15,7 @@ jobs:
           uv run --locked fpl-bench trace fixtures/visible/week10.json runs/candidates.json runs/trace.json
           uv run --locked fpl-bench verify fixtures/visible/week10.json runs/candidates.json fixtures/verifier/week10-outcome.json runs/report.json
       - run: |
+          uv run --locked fpl-bench suite-inputs fixtures/suite/visible/manifest.json runs/policy-inputs.json
           uv run --locked fpl-bench suite-submit fixtures/suite/visible/manifest.json fixtures/suite/visible/policies.json runs/suite-submission.json
           uv run --locked fpl-bench suite-trace fixtures/suite/visible/manifest.json runs/suite-submission.json runs/suite-traces
           uv run --locked fpl-bench suite-score fixtures/suite/visible/manifest.json runs/suite-submission.json fixtures/suite/verifier/manifest.json runs/suite-report.json
