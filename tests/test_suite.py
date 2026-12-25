@@ -1,0 +1,46 @@
+import json,tempfile,unittest,shutil
+from pathlib import Path
+from fpl_agent_v2.suite import submit,score,traces
+from fpl_agent_v2.replay import read,digest
+
+ROOT=Path(__file__).resolve().parents[1]/"fixtures/suite"
+V=ROOT/"visible/manifest.json";P=ROOT/"visible/policies.json";O=ROOT/"verifier/manifest.json"
+class SuiteTests(unittest.TestCase):
+    def setUp(self):
+        self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup);self.d=Path(self.temp.name)
+    def write(self,name,value):
+        p=self.d/name;p.write_text(json.dumps(value));return p
+    def test_coverage_and_trace_join(self):
+        a=submit(V,P);s=self.write("s.json",a);r=score(V,s,O)
+        self.assertEqual((r["observation_count"],r["case_count"]),(6,11))
+        self.assertEqual(len(r["rejected_inputs"]),3)
+        self.assertEqual(r["policies"]["transfer"]["coverage"],{"scored":10,"illegal":1,"missing_action":0})
+        hashes={x["extra"]["receipt_sha256"] for x in traces(V,s)}
+        self.assertEqual(len(hashes),6)
+        self.assertEqual({row["receipt_sha256"] for row in r["rows"]},hashes)
+        self.assertEqual(len(r["common_scored_cases"]),10)
+        self.assertEqual(r["policies"]["transfer"]["common_observations"],5)
+        self.assertNotIn("outcome_sha256",json.dumps(a))
+    def test_policy_has_no_oracle_dependency(self):
+        shutil.copytree(V.parent,self.d/"inputs")
+        self.assertEqual(submit(self.d/"inputs/manifest.json",self.d/"inputs/policies.json"),submit(V,P))
+    def test_missing_action_machine_readable(self):
+        p=read(P);p["policies"]["hold"]={};s=self.write("s.json",submit(V,self.write("p.json",p)))
+        r=score(V,s,O)
+        self.assertEqual(r["policies"]["hold"]["coverage"]["missing_action"],11)
+        self.assertIsNone(r["policies"]["hold"]["mean_net_scored"])
+        self.assertEqual(r["common_scored_cases"],[])
+    def test_repeated_oracle_is_rejected(self):
+        shutil.copytree(O.parent,self.d/"oracle")
+        o=self.d/"oracle/manifest.json";d=read(o)
+        d["cases"].append({**d["cases"][0],"id":"new"})
+        o.write_text(json.dumps(d))
+        with self.assertRaisesRegex(ValueError,"duplicate outcome"):
+            score(V,self.write("s.json",submit(V,P)),o)
+    def test_oracle_tampering_and_unknown_action(self):
+        p=read(P);p["policies"]["hold"]["unknown"]={}
+        with self.assertRaisesRegex(ValueError,"unknown or rejected"):submit(V,self.write("p.json",p))
+        shutil.copytree(O.parent,self.d/"oracle")
+        o=self.d/"oracle/manifest.json";d=read(o)
+        f=o.parent/d["cases"][0]["outcome"];a=read(f);a["scores"][0]["points"]+=1;f.write_text(json.dumps(a))
+        with self.assertRaisesRegex(ValueError,"outcome digest mismatch"):score(V,self.write("s.json",submit(V,P)),o)

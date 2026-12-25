@@ -1,0 +1,491 @@
+{
+  "policies": {
+    "captain": {
+      "138bd7f9760a8666285d19a96846ce432dfef53cb334c2a4a5989f89f7d0feba": {
+        "bench": [
+          "p02",
+          "p07",
+          "p12",
+          "p15"
+        ],
+        "captain": "p09",
+        "chip": null,
+        "starters": [
+          "p01",
+          "p03",
+          "p04",
+          "p05",
+          "p06",
+          "p08",
+          "p09",
+          "p10",
+          "p11",
+          "p13",
+          "p14"
+        ],
+        "transfers": [],
+        "vice": "p08"
+      },
+      "199bf653ef858447773b4040a467ebcabcfa2dce7fcf3756cedd0916571250e5": {
+        "bench": [
+          "p02",
+          "p07",
+          "p12",
+          "p15"
+        ],
+        "captain": "p09",
+        "chip": null,
+        "starters": [
+          "p01",
+          "p03",
+          "p04",
+          "p05",
+          "p06",
+          "p08",
+          "p09",
+          "p10",
+          "p11",
+          "p13",
+          "p14"
+        ],
+        "transfers": [],
+        "vice": "p08"
+      },
+      "343a3996f93895bc1afab94734ca358c8b9d0527784ebfe5418828350b6bda06": {
+        "bench": [
+          "p02",
+          "p07",
+          "p12",
+          "p15"
+        ],
+        "captain": "p09",
+        "chip": null,
+        "starters": [
+          "p01",
+          "p03",
+          "p04",
+          "p05",
+          "p06",
+          "p08",
+          "p09",
+          "p10",
+          "p11",
+          "p13",
+          "p14"
+        ],
+        "transfers": [],
+        "vice": "p08"
+      },
+      "8f550d1dbabc108b2b0fd0b04e3ef71891116e325ed62bf79f2ae1f7100718c1": {
+        "bench": [
+          "p02",
+          "p07",
+          "p12",
+          "p15"
+        ],
+        "captain": "p09",
+        "chip": null,
+        "starters": [
+          "p01",
+          "p03",
+          "p04",
+          "p05",
+          "p06",
+          "p08",
+          "p09",
+          "p10",
+          "p11",
+          "p13",
+          "p14"
+        ],
+        "transfers": [],
+        "vice": "p08"
+      },
+      "9615572c514ca96f8258bab265d10852fb3b8fbf5d04dc7df2a064f5952903cb": {
+        "bench": [
+          "p02",
+          "p07",
+          "p12",
+          "p15"
+        ],
+        "captain": "p09",
+        "chip": null,
+        "starters": [
+          "p01",
+          "p03",
+          "p04",
+          "p05",
+          "p06",
+          "p08",
+          "p09",
+          "p10",
+          "p11",
+          "p13",
+          "p14"
+        ],
+        "transfers": [],
+        "vice": "p08"
+      },
+      "bc17f6d60f81672522605f0cc486533cac02d912ecaab3ae978874329e3980fe": {
+        "bench": [
+          "p02",
+          "p07",
+          "p12",
+          "p15"
+        ],
+        "captain": "p09",
+        "chip": "TC",
+        "starters": [
+          "p01",
+          "p03",
+          "p04",
+          "p05",
+          "p06",
+          "p08",
+          "p09",
+          "p10",
+          "p11",
+          "p13",
+          "p14"
+        ],
+        "transfers": [],
+        "vice": "p08"
+      }
+    },
+    "hold": {
+      "138bd7f9760a8666285d19a96846ce432dfef53cb334c2a4a5989f89f7d0feba": {
+        "bench": [
+          "p02",
+          "p07",
+          "p12",
+          "p15"
+        ],
+        "captain": "p08",
+        "chip": null,
+        "starters": [
+          "p01",
+          "p03",
+          "p04",
+          "p05",
+          "p06",
+          "p08",
+          "p09",
+          "p10",
+          "p11",
+          "p13",
+          "p14"
+        ],
+        "transfers": [],
+        "vice": "p09"
+      },
+      "199bf653ef858447773b4040a467ebcabcfa2dce7fcf3756cedd0916571250e5": {
+        "bench": [
+          "p02",
+          "p07",
+          "p12",
+          "p15"
+        ],
+        "captain": "p08",
+        "chip": null,
+        "starters": [
+          "p01",
+          "p03",
+          "p04",
+          "p05",
+          "p06",
+          "p08",
+          "p09",
+          "p10",
+          "p11",
+          "p13",
+          "p14"
+        ],
+        "transfers": [],
+        "vice": "p09"
+      },
+      "343a3996f93895bc1afab94734ca358c8b9d0527784ebfe5418828350b6bda06": {
+        "bench": [
+          "p02",
+          "p07",
+          "p12",
+          "p15"
+        ],
+        "captain": "p08",
+        "chip": null,
+        "starters": [
+          "p01",
+          "p03",
+          "p04",
+          "p05",
+          "p06",
+          "p08",
+          "p09",
+          "p10",
+          "p11",
+          "p13",
+          "p14"
+        ],
+        "transfers": [],
+        "vice": "p09"
+      },
+      "8f550d1dbabc108b2b0fd0b04e3ef71891116e325ed62bf79f2ae1f7100718c1": {
+        "bench": [
+          "p02",
+          "p07",
+          "p12",
+          "p15"
+        ],
+        "captain": "p08",
+        "chip": null,
+        "starters": [
+          "p01",
+          "p03",
+          "p04",
+          "p05",
+          "p06",
+          "p08",
+          "p09",
+          "p10",
+          "p11",
+          "p13",
+          "p14"
+        ],
+        "transfers": [],
+        "vice": "p09"
+      },
+      "9615572c514ca96f8258bab265d10852fb3b8fbf5d04dc7df2a064f5952903cb": {
+        "bench": [
+          "p02",
+          "p07",
+          "p12",
+          "p15"
+        ],
+        "captain": "p08",
+        "chip": null,
+        "starters": [
+          "p01",
+          "p03",
+          "p04",
+          "p05",
+          "p06",
+          "p08",
+          "p09",
+          "p10",
+          "p11",
+          "p13",
+          "p14"
+        ],
+        "transfers": [],
+        "vice": "p09"
+      },
+      "bc17f6d60f81672522605f0cc486533cac02d912ecaab3ae978874329e3980fe": {
+        "bench": [
+          "p02",
+          "p07",
+          "p12",
+          "p15"
+        ],
+        "captain": "p08",
+        "chip": "BB",
+        "starters": [
+          "p01",
+          "p03",
+          "p04",
+          "p05",
+          "p06",
+          "p08",
+          "p09",
+          "p10",
+          "p11",
+          "p13",
+          "p14"
+        ],
+        "transfers": [],
+        "vice": "p09"
+      }
+    },
+    "transfer": {
+      "138bd7f9760a8666285d19a96846ce432dfef53cb334c2a4a5989f89f7d0feba": {
+        "bench": [
+          "p02",
+          "p07",
+          "p12",
+          "p15"
+        ],
+        "captain": "p16",
+        "chip": null,
+        "starters": [
+          "p01",
+          "p03",
+          "p04",
+          "p05",
+          "p06",
+          "p16",
+          "p09",
+          "p10",
+          "p11",
+          "p13",
+          "p14"
+        ],
+        "transfers": [
+          [
+            "p08",
+            "p16"
+          ]
+        ],
+        "vice": "p09"
+      },
+      "199bf653ef858447773b4040a467ebcabcfa2dce7fcf3756cedd0916571250e5": {
+        "bench": [
+          "p02",
+          "p07",
+          "p12",
+          "p15"
+        ],
+        "captain": "p16",
+        "chip": null,
+        "starters": [
+          "p01",
+          "p03",
+          "p04",
+          "p05",
+          "p06",
+          "p16",
+          "p09",
+          "p10",
+          "p11",
+          "p13",
+          "p14"
+        ],
+        "transfers": [
+          [
+            "p08",
+            "p16"
+          ]
+        ],
+        "vice": "p09"
+      },
+      "343a3996f93895bc1afab94734ca358c8b9d0527784ebfe5418828350b6bda06": {
+        "bench": [
+          "p02",
+          "p07",
+          "p12",
+          "p15"
+        ],
+        "captain": "p16",
+        "chip": null,
+        "starters": [
+          "p01",
+          "p03",
+          "p04",
+          "p05",
+          "p06",
+          "p16",
+          "p09",
+          "p10",
+          "p11",
+          "p13",
+          "p14"
+        ],
+        "transfers": [
+          [
+            "p08",
+            "p16"
+          ]
+        ],
+        "vice": "p09"
+      },
+      "8f550d1dbabc108b2b0fd0b04e3ef71891116e325ed62bf79f2ae1f7100718c1": {
+        "bench": [
+          "p02",
+          "p07",
+          "p12",
+          "p15"
+        ],
+        "captain": "p16",
+        "chip": null,
+        "starters": [
+          "p01",
+          "p03",
+          "p04",
+          "p05",
+          "p06",
+          "p16",
+          "p09",
+          "p10",
+          "p11",
+          "p13",
+          "p14"
+        ],
+        "transfers": [
+          [
+            "p08",
+            "p16"
+          ]
+        ],
+        "vice": "p09"
+      },
+      "9615572c514ca96f8258bab265d10852fb3b8fbf5d04dc7df2a064f5952903cb": {
+        "bench": [
+          "p02",
+          "p07",
+          "p12",
+          "p15"
+        ],
+        "captain": "p16",
+        "chip": null,
+        "starters": [
+          "p01",
+          "p03",
+          "p04",
+          "p05",
+          "p06",
+          "p16",
+          "p09",
+          "p10",
+          "p11",
+          "p13",
+          "p14"
+        ],
+        "transfers": [
+          [
+            "p08",
+            "p16"
+          ]
+        ],
+        "vice": "p09"
+      },
+      "bc17f6d60f81672522605f0cc486533cac02d912ecaab3ae978874329e3980fe": {
+        "bench": [
+          "p02",
+          "p07",
+          "p12",
+          "p15"
+        ],
+        "captain": "p16",
+        "chip": null,
+        "starters": [
+          "p01",
+          "p03",
+          "p04",
+          "p05",
+          "p06",
+          "p16",
+          "p09",
+          "p10",
+          "p11",
+          "p13",
+          "p14"
+        ],
+        "transfers": [
+          [
+            "p08",
+            "p16"
+          ]
+        ],
+        "vice": "p09"
+      }
+    }
+  },
+  "schema": "fpl-policies/v1"
+}

@@ -15,4 +15,9 @@ jobs:
           uv run --locked fpl-replay trace fixtures/visible/week10.json runs/candidates.json runs/trace.json
           uv run --locked fpl-replay verify fixtures/visible/week10.json runs/candidates.json fixtures/verifier/week10-outcome.json runs/report.json
       - run: |
+          uv run --locked fpl-replay suite-submit fixtures/suite/visible/manifest.json fixtures/suite/visible/policies.json runs/suite-submission.json
+          uv run --locked fpl-replay suite-trace fixtures/suite/visible/manifest.json runs/suite-submission.json runs/suite-traces
+          uv run --locked fpl-replay suite-score fixtures/suite/visible/manifest.json runs/suite-submission.json fixtures/suite/verifier/manifest.json runs/suite-report.json
+      - run: |
           uv run --locked --with 'atif-evals @ git+https://github.com/dramdass/atif-evals@v0.1.6' python -m atif_evals validate runs/trace.json
+          uv run --locked --with 'atif-evals @ git+https://github.com/dramdass/atif-evals@v0.1.6' python -m atif_evals validate runs/suite-traces

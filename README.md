@@ -31,6 +31,35 @@ provide actions in the same JSON contract; the environment does not select a
 strategy. The verifier recomputes legality, transfer cost and realized points
 from the independent postdeadline outcome rather than trusting candidate claims.
 
+## Grouped policy benchmark
+
+The candidate interface accepts arbitrary named policies that map observation
+SHA-256 to one legal proposal. Repeated outcomes use the same receipt; a
+policy cannot choose an action after seeing which result materialized.
+
+```sh
+uv run --locked fpl-replay suite-submit fixtures/suite/visible/manifest.json fixtures/suite/visible/policies.json runs/suite-submission.json
+uv run --locked fpl-replay suite-trace fixtures/suite/visible/manifest.json runs/suite-submission.json runs/suite-traces
+uv run --locked fpl-replay suite-score fixtures/suite/visible/manifest.json runs/suite-submission.json fixtures/suite/verifier/manifest.json runs/suite-report.json
+```
+
+Nine synthetic inputs include six eligible observations and three rejected
+inputs (future-dated, incomplete, stale evidence). Eleven distinct outcome
+cases cover budget/sell price, banked and paid transfers, captain fallback,
+keeper/card participation, double/blank aggregate outcomes and chip use.
+The three example action policies are fixtures, not trained or optimized
+agents. Hold and captain score all eleven; transfer scores ten and rejects
+one over-budget action. Report coverage separates illegal and missing actions;
+common-support observation mean weights each observation once rather than
+overweighting repeated outcomes. Reported receipt digests join directly to
+the separate ATIF traces. Repeated identical oracle outcomes are rejected.
+The oracle manifest also binds every outcome digest to the visible manifest.
+
+All observations and actions are synthetic; the scores are correctness tests,
+not evidence that any method wins at FPL. The candidate process may be run
+with only the visible directory; actual adversarial isolation remains future
+work.
+
 ## Boundary and lineage
 
 ```text
@@ -111,3 +140,18 @@ participating starters. None are historical results.
    action validation; record full ATIF tool trajectories.
 5. Multiweek rollouts with state carry, rival objectives and skill/strategy
    learning only after stable baseline scoring. Live execution remains out of scope.
+
+### Future historical benchmark sources
+
+- [Vaastav data dictionary](https://github.com/vaastav/Fantasy-Premier-League/blob/master/DATA_DICTIONARY.md):
+  same-gameweek xP/ep_this has uncertain or post-gameweek capture timing.
+  Never expose those values as predeadline inputs.
+- [fplcache](https://github.com/Randdalf/fplcache) archives timestamped bootstrap
+  snapshots. Match the latest provably predeadline capture to finalized
+  results using season-scoped player IDs; pin revisions and audit coverage.
+- [OpenFPL paper](https://arxiv.org/abs/2508.09992) and
+  [implementation](https://github.com/daniegr/OpenFPL), plus
+  [Dastan comparison](https://github.com/qazybekb/smartplayfpl-dastan), are
+  forecasting baseline candidates. Compare matched rows, exact cutoffs,
+  season splits and common support; keep forecast accuracy separate
+  from decision utility. No baseline performance claim is made here.

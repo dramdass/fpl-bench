@@ -32,8 +32,10 @@ def select_lineup(action, players, rules, scores):
     raise ValueError("no legal lineup")
 
 def evaluate(visible, candidates, oracle):
+    return evaluate_receipt(visible,read(candidates),read(oracle))
+
+def evaluate_receipt(visible, chosen, outcome):
     doc,rules,state,players=load_visible(visible)
-    chosen=read(candidates); outcome=read(oracle)
     require(set(chosen)=={"schema","visible_sha256","candidates"} and chosen["schema"]=="fpl-candidates/v1" and chosen["visible_sha256"]==digest(doc),"candidate ancestry mismatch")
     require(set(outcome)=={"schema","synthetic","visible_sha256","resolved_at","scores"} and outcome["schema"]=="fpl-outcome/v1" and outcome["synthetic"] is True and outcome["visible_sha256"]==digest(doc),"oracle ancestry mismatch")
     require(time(outcome["resolved_at"])>time(doc["deadline"]),"outcome not postdeadline")

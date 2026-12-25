@@ -14,9 +14,22 @@ def main():
     q=sub.add_parser("offer");q.add_argument("visible");q.add_argument("actions");q.add_argument("out")
     q=sub.add_parser("verify");q.add_argument("visible");q.add_argument("candidates");q.add_argument("oracle");q.add_argument("out")
     q=sub.add_parser("trace");q.add_argument("visible");q.add_argument("candidates");q.add_argument("out")
+    q=sub.add_parser('suite-submit');q.add_argument('manifest');q.add_argument('policies');q.add_argument('out')
+    q=sub.add_parser('suite-score');q.add_argument('manifest');q.add_argument('submission');q.add_argument('oracle_manifest');q.add_argument('out')
+    q=sub.add_parser('suite-trace');q.add_argument('manifest');q.add_argument('submission');q.add_argument('out')
     a=p.parse_args()
     if a.cmd=="offer": result=offer(a.visible,a.actions)
     elif a.cmd=="verify": result=evaluate(a.visible,a.candidates,a.oracle)
+    elif a.cmd=='suite-submit':
+        from .suite import submit
+        result=submit(a.manifest,a.policies)
+    elif a.cmd=='suite-trace':
+        from .suite import traces
+        for trace in traces(a.manifest,a.submission):write(Path(a.out)/(trace['trajectory_id']+'.json'),trace)
+        return
+    elif a.cmd=='suite-score':
+        from .suite import score
+        result=score(a.manifest,a.submission,a.oracle_manifest)
     else:
         visible,chosen=read(a.visible),read(a.candidates)
         if chosen["visible_sha256"]!=digest(visible):raise ValueError("candidate ancestry mismatch")
