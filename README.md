@@ -1,8 +1,15 @@
 # FPL Bench
 
-Private experimental decision environment. The initial milestone is a reproducible
+Experimental decision environment. The initial milestone is a reproducible
 synthetic one-gameweek replay, not a trained agent, simulator of all real FPL
 rules, advice for a real team, or a performance result. No live FPL calls.
+
+All tracked fixture data is fictional and constructed for this example; it
+contains no real players, teams, manager entries, league results or account
+data. Rules are independently implemented from publicly described game
+mechanics, with the limitations below. This project is not affiliated with,
+endorsed by, or an official product of the Premier League; Fantasy Premier
+League and related marks belong to their respective owners.
 
 ## Run
 
@@ -33,9 +40,8 @@ from the independent postdeadline outcome rather than trusting candidate claims.
 
 ## Independent candidate interface
 
-This is the canonical environment and evaluator for the sibling private
-`fpl-agent-v2` project. The benchmark owns rules, synthetic observations,
-outcomes and scoring; the contestant owns policy decisions. Generate only
+The benchmark owns rules, synthetic observations, outcomes and scoring;
+an optional separate contestant process owns policy decisions. Generate only
 eligible predeadline observations for a policy:
 
 ```sh
