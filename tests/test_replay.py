@@ -1,9 +1,9 @@
 import json, tempfile, unittest, shutil
 from pathlib import Path
 from dataclasses import replace
-from fpl_agent_v2.replay import load_visible,offer,digest,read,action_from
-from fpl_agent_v2.environment import apply,sell
-from fpl_agent_v2.verifier import evaluate
+from fpl_bench.replay import load_visible,offer,digest,read,action_from
+from fpl_bench.environment import apply,sell
+from fpl_bench.verifier import evaluate
 
 ROOT=Path(__file__).resolve().parents[1]
 V=ROOT/"fixtures/visible/week10.json"
@@ -103,8 +103,8 @@ class AutosubTests(unittest.TestCase):
 
     def test_exhaustive_absence_masks_and_bench_orders(self):
         from itertools import permutations
-        from fpl_agent_v2.environment import formation
-        from fpl_agent_v2.verifier import select_lineup
+        from fpl_bench.environment import formation
+        from fpl_bench.verifier import select_lineup
         _,rules,state,players=load_visible(V)
         h=action_from(read(A)["hold"])
         # Every availability mask for the 15-player squad, with all six
@@ -129,7 +129,7 @@ class AutosubTests(unittest.TestCase):
         self.assertIn("p07",lineup);self.assertNotIn("p15",lineup)
 
     def test_bench_priority_not_points_and_no_eligible_replacement(self):
-        from fpl_agent_v2.verifier import select_lineup
+        from fpl_bench.verifier import select_lineup
         _,rules,state,players=load_visible(V)
         h=action_from(read(A)["hold"])
         scores={p:{"minutes":90,"appeared":True,"carded":False,"points":999 if p=="p15" else 1} for p in players}

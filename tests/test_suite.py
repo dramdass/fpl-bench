@@ -1,7 +1,7 @@
 import json,tempfile,unittest,shutil
 from pathlib import Path
-from fpl_agent_v2.suite import submit,score,traces
-from fpl_agent_v2.replay import read,digest
+from fpl_bench.suite import submit,score,traces
+from fpl_bench.replay import read,digest
 
 ROOT=Path(__file__).resolve().parents[1]/"fixtures/suite"
 V=ROOT/"visible/manifest.json";P=ROOT/"visible/policies.json";O=ROOT/"verifier/manifest.json"
@@ -54,3 +54,10 @@ class SuiteTests(unittest.TestCase):
             r=score(V,s,O)
             self.assertGreater(r["policies"]["hold"]["coverage"]["illegal"],0)
             self.assertEqual(r["policies"]["captain"]["coverage"]["scored"],11)
+
+    def test_candidate_bundle_contains_only_eligible_observations(self):
+        from fpl_bench.suite import visible_bundle
+        bundle=visible_bundle(V)
+        self.assertEqual(len(bundle["observations"]),6)
+        self.assertNotIn("outcome",json.dumps(bundle))
+        self.assertEqual(set(bundle["observations"]),set(submit(V,P)["eligible"]))

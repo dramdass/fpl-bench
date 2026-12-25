@@ -1,4 +1,4 @@
-# FPL agent v2
+# FPL Bench
 
 Private experimental decision environment. The initial milestone is a reproducible
 synthetic one-gameweek replay, not a trained agent, simulator of all real FPL
@@ -12,9 +12,9 @@ refuse to overwrite prior runs.
 ```sh
 uv sync --locked
 uv run --locked python -m unittest discover -s tests -v
-uv run --locked fpl-replay offer fixtures/visible/week10.json fixtures/visible/actions.json runs/candidates.json
-uv run --locked fpl-replay trace fixtures/visible/week10.json runs/candidates.json runs/trace.json
-uv run --locked fpl-replay verify fixtures/visible/week10.json runs/candidates.json fixtures/verifier/week10-outcome.json runs/report.json
+uv run --locked fpl-bench offer fixtures/visible/week10.json fixtures/visible/actions.json runs/candidates.json
+uv run --locked fpl-bench trace fixtures/visible/week10.json runs/candidates.json runs/trace.json
+uv run --locked fpl-bench verify fixtures/visible/week10.json runs/candidates.json fixtures/verifier/week10-outcome.json runs/report.json
 ```
 
 The synthetic report yields:
@@ -31,6 +31,24 @@ provide actions in the same JSON contract; the environment does not select a
 strategy. The verifier recomputes legality, transfer cost and realized points
 from the independent postdeadline outcome rather than trusting candidate claims.
 
+## Independent candidate interface
+
+This is the canonical environment and evaluator for the sibling private
+`fpl-agent-v2` project. The benchmark owns rules, synthetic observations,
+outcomes and scoring; the contestant owns policy decisions. Generate only
+eligible predeadline observations for a policy:
+
+```sh
+uv run --locked fpl-bench suite-inputs fixtures/suite/visible/manifest.json runs/policy-inputs.json
+```
+
+The `fpl-policy-inputs/v1` bundle maps normalized observation digests to
+visible documents. It contains no oracle files, case IDs, outcome labels or
+family names. A contestant emits `fpl-policies/v1` (named policies mapping
+each observation digest to an action). Missing actions remain explicit.
+Pass the resulting JSON to `suite-submit`, then run `suite-trace` and
+`suite-score` from the benchmark checkout in a separate process.
+
 ## Grouped policy benchmark
 
 The candidate interface accepts arbitrary named policies that map observation
@@ -38,9 +56,9 @@ SHA-256 to one legal proposal. Repeated outcomes use the same receipt; a
 policy cannot choose an action after seeing which result materialized.
 
 ```sh
-uv run --locked fpl-replay suite-submit fixtures/suite/visible/manifest.json fixtures/suite/visible/policies.json runs/suite-submission.json
-uv run --locked fpl-replay suite-trace fixtures/suite/visible/manifest.json runs/suite-submission.json runs/suite-traces
-uv run --locked fpl-replay suite-score fixtures/suite/visible/manifest.json runs/suite-submission.json fixtures/suite/verifier/manifest.json runs/suite-report.json
+uv run --locked fpl-bench suite-submit fixtures/suite/visible/manifest.json fixtures/suite/visible/policies.json runs/suite-submission.json
+uv run --locked fpl-bench suite-trace fixtures/suite/visible/manifest.json runs/suite-submission.json runs/suite-traces
+uv run --locked fpl-bench suite-score fixtures/suite/visible/manifest.json runs/suite-submission.json fixtures/suite/verifier/manifest.json runs/suite-report.json
 ```
 
 Nine synthetic inputs include six eligible observations and three rejected

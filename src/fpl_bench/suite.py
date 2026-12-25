@@ -29,6 +29,11 @@ def load_inputs(manifest):
         eligible[key]=(path,rules,state,players)
     return m,eligible,rejected
 
+def visible_bundle(manifest):
+    m,eligible,_=load_inputs(manifest)
+    return {"schema":"fpl-policy-inputs/v1","manifest_sha256":digest(m),
+            "observations":{key:read(path) for key,(path,*_) in sorted(eligible.items())}}
+
 def submit(manifest, policy_path):
     m,eligible,rejected=load_inputs(manifest)
     policies=read(policy_path)
