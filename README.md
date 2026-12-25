@@ -11,6 +11,10 @@ mechanics, with the limitations below. This project is not affiliated with,
 endorsed by, or an official product of the Premier League; Fantasy Premier
 League and related marks belong to their respective owners.
 
+The code and fictional fixtures in this repository are available under the
+[MIT license](LICENSE). Third-party sources and trademarks retain their own
+rights; no third-party dataset is redistributed.
+
 ## Run
 
 Python 3.12+; zero runtime dependencies. The commands create new files and
