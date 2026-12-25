@@ -1,0 +1,71 @@
+{
+  "bank": 0,
+  "chips": [
+    "BB",
+    "TC"
+  ],
+  "free_transfers": 1,
+  "gameweek": 10,
+  "squad": [
+    {
+      "id": "p01",
+      "purchase": 50
+    },
+    {
+      "id": "p02",
+      "purchase": 50
+    },
+    {
+      "id": "p03",
+      "purchase": 50
+    },
+    {
+      "id": "p04",
+      "purchase": 50
+    },
+    {
+      "id": "p05",
+      "purchase": 50
+    },
+    {
+      "id": "p06",
+      "purchase": 50
+    },
+    {
+      "id": "p07",
+      "purchase": 50
+    },
+    {
+      "id": "p08",
+      "purchase": 50
+    },
+    {
+      "id": "p09",
+      "purchase": 50
+    },
+    {
+      "id": "p10",
+      "purchase": 50
+    },
+    {
+      "id": "p11",
+      "purchase": 50
+    },
+    {
+      "id": "p12",
+      "purchase": 50
+    },
+    {
+      "id": "p13",
+      "purchase": 50
+    },
+    {
+      "id": "p14",
+      "purchase": 50
+    },
+    {
+      "id": "p15",
+      "purchase": 50
+    }
+  ]
+}

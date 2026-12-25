@@ -6,22 +6,41 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
-      - run: uv sync --locked
-      - run: uv run --locked python -m unittest discover -s tests -v
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
+        with:
+          version: "0.11.6"
+          python-version: "3.13.13"
+      - run: uv sync --locked --python 3.13.13
+      - run: uv run --no-sync python -m unittest discover -s tests -v
       - run: |
-          uv run --locked fpl-bench offer fixtures/visible/week10.json fixtures/visible/actions.json runs/candidates.json
-          uv run --locked fpl-bench trace fixtures/visible/week10.json runs/candidates.json runs/trace.json
-          uv run --locked fpl-bench verify fixtures/visible/week10.json runs/candidates.json fixtures/verifier/week10-outcome.json runs/report.json
+          uv run --no-sync fpl-bench offer fixtures/visible/week10.json fixtures/visible/actions.json runs/candidates.json
+          uv run --no-sync fpl-bench trace fixtures/visible/week10.json runs/candidates.json runs/trace.json
+          uv run --no-sync fpl-bench verify fixtures/visible/week10.json runs/candidates.json fixtures/verifier/week10-outcome.json runs/report.json
       - run: |
-          uv run --locked fpl-bench suite-inputs fixtures/suite/visible/manifest.json runs/policy-inputs.json
-          uv run --locked fpl-bench suite-submit fixtures/suite/visible/manifest.json fixtures/suite/visible/policies.json runs/suite-submission.json
-          uv run --locked fpl-bench suite-trace fixtures/suite/visible/manifest.json runs/suite-submission.json runs/suite-traces
-          uv run --locked fpl-bench suite-score fixtures/suite/visible/manifest.json runs/suite-submission.json fixtures/suite/verifier/manifest.json runs/suite-report.json
-          uv run --locked fpl-bench run-policy --trusted-local --timeout 2 fixtures/suite/visible/manifest.json abstain runs/abstain-policy.json runs/abstain-run.json -- "$(pwd)/.venv/bin/python" -c 'import sys,json;json.load(sys.stdin);print(json.dumps({"schema":"fpl-policies/v1","policies":{"abstain":{}}}))'
-          uv run --locked fpl-bench suite-submit fixtures/suite/visible/manifest.json runs/abstain-policy.json runs/abstain-submission.json
-          uv run --locked fpl-bench suite-score fixtures/suite/visible/manifest.json runs/abstain-submission.json fixtures/suite/verifier/manifest.json runs/abstain-report.json
+          uv run --no-sync fpl-bench suite-inputs fixtures/suite/visible/manifest.json runs/policy-inputs.json
+          uv run --no-sync fpl-bench suite-submit fixtures/suite/visible/manifest.json fixtures/suite/visible/policies.json runs/suite-submission.json
+          uv run --no-sync fpl-bench suite-trace fixtures/suite/visible/manifest.json runs/suite-submission.json runs/suite-traces
+          uv run --no-sync fpl-bench suite-score fixtures/suite/visible/manifest.json runs/suite-submission.json fixtures/suite/verifier/manifest.json runs/suite-report.json
+          uv run --no-sync fpl-bench run-policy --trusted-local --timeout 2 fixtures/suite/visible/manifest.json abstain runs/abstain-policy.json runs/abstain-run.json -- "$(pwd)/.venv/bin/python" -c 'import sys,json;json.load(sys.stdin);print(json.dumps({"schema":"fpl-policies/v1","policies":{"abstain":{}}}))'
+          uv run --no-sync fpl-bench suite-submit fixtures/suite/visible/manifest.json runs/abstain-policy.json runs/abstain-submission.json
+          uv run --no-sync fpl-bench suite-score fixtures/suite/visible/manifest.json runs/abstain-submission.json fixtures/suite/verifier/manifest.json runs/abstain-report.json
       - run: |
-          uv run --locked --with 'atif-evals @ git+https://github.com/dramdass/atif-evals@v0.1.6' python -m atif_evals validate runs/trace.json
-          uv run --locked --with 'atif-evals @ git+https://github.com/dramdass/atif-evals@v0.1.6' python -m atif_evals validate runs/suite-traces
+          uv run --no-sync fpl-bench asof-select fixtures/asof/manifest.json runs/asof-receipt.json --synthetic-visible-out runs/asof-visible.json
+          uv run --no-sync fpl-bench offer runs/asof-visible.json fixtures/visible/actions.json runs/asof-candidates.json
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: dramdass/atif-evals
+          ref: 71982133df0f7eebe856080496b0ae3af1a55584 # v0.1.7
+          path: evals-upstream
+          persist-credentials: false
+      - run: uv --directory evals-upstream sync --locked --python 3.13.13
+      - name: Offline trace validation
+        run: |
+          mkdir -p "$RUNNER_TEMP/fpl-empty-home"
+          sudo unshare --net -- env -i HOME="$RUNNER_TEMP/fpl-empty-home" PATH=/usr/bin:/bin "$PWD/evals-upstream/.venv/bin/python" -m atif_evals validate runs/trace.json
+          sudo unshare --net -- env -i HOME="$RUNNER_TEMP/fpl-empty-home" PATH=/usr/bin:/bin "$PWD/evals-upstream/.venv/bin/python" -m atif_evals validate runs/suite-traces
+      - run: git diff --exit-code -- uv.lock
+      - run: git -C evals-upstream diff --exit-code -- uv.lock

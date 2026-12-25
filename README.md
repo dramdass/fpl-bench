@@ -163,7 +163,10 @@ do not substitute the decision trace for ground truth.
   replacement contribute zero. Bench Boost counts all players once.
   Multiple absences select the largest legal replacement set, breaking ties
   by bench priority; historical FPL match-level parity remains unverified.
-- No Wildcard or Free Hit semantics, no half-season chip resets, no live pricing,
+- Optional `chip_reset_after` season-rule field refreshes the supported TC/BB
+  inventory at the next gameweek, discarding unused first-period chips. For
+  2026/27, configure 19 (fresh second set at GW20). Legacy synthetic rules
+  omit this field. No Wildcard or Free Hit semantics, no live pricing,
   official scoring event calculation, mini-league/rival objectives or multiweek
   planning yet. Config is synthetic and real season rules remain unverified.
 
@@ -186,10 +189,50 @@ from visible observations. The tests enumerate 196,608 availability/bench
 order states, checking formation, identity, keeper eligibility and retaining
 participating starters. None are historical results.
 
+## Local as-of evidence receipt
+
+Use `fpl-asof/v1` for prospectively captured or locally supplied historical
+normalized evidence. The manifest lists each rules/state/players record with
+season, gameweek, source revision, observed and available timestamps, filename,
+and SHA-256 of the **original bytes**. Select one snapshot per kind: newest
+observation, then newest availability, strictly before the declared deadline.
+Conflicting identical-time records fail closed. Same-deadline, late-arriving
+and other-context records are excluded before opening their payloads. A missing
+kind is reported, not guessed. Selection verifies the chosen bytes and emits
+only record identity, provenance, digests and coverage, not player data.
+
+```sh
+uv run --locked fpl-bench asof-select fixtures/asof/manifest.json runs/asof-receipt.json --synthetic-visible-out runs/asof-visible.json
+uv run --locked fpl-bench offer runs/asof-visible.json fixtures/visible/actions.json runs/asof-candidates.json
+```
+
+The fixture has seven manifests rows: four eligible snapshots, two later than
+or equal to the cutoff, and one other season. Three latest kinds are selected.
+The excluded file names intentionally do not exist. A synthetic manifest may
+materialize a validated visible observation; actual data manifests (set
+`synthetic: false`) are **audit only** and cannot materialize a scored fixture.
+An independent oracle must bind the newly materialized observation digest.
+Never reuse an earlier outcome receipt against a different observation.
+
+Availability timestamps are source assertions, not cryptographic proof of
+when information was published. For real historical work capture a trusted
+source clock, append-only receipt and pinned source revision; retain raw
+evidence in a private rights-cleared local store. Do not publish source
+records, private IDs or receipt details. No third-party match data has been
+downloaded or redistributed; the archival dataset license does not itself
+grant redistribution rights. See the [Vaastav license](https://github.com/vaastav/Fantasy-Premier-League/blob/master/LICENSE)
+for its distinction between source code and underlying data ownership. This
+contract does not certify real historical scoring or rights.
+
+The [official 2026/27 chip explanation](https://www.premierleague.com/en/news/4362085/how-to-use-your-fpl-chips)
+and [official help](https://fantasy.premierleague.com/en/help) establish the two
+chip periods and expiry; use the captured deadline for each actual week
+rather than hardcoding a wall-clock date.
+
 ## Next phases
 
 1. Validate official season rules beyond this slice, including Wildcard,
-   Free Hit, chip windows, event-derived points, double/blank fixtures and
+   Free Hit, event-derived points, double/blank fixtures and
    historical multi-absence substitution parity.
 2. Append-only time-stamped real evidence stores and separate verifier-only
    ingest with coverage manifests, identity joins and deduplication.

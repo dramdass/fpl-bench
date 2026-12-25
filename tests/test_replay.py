@@ -140,3 +140,42 @@ class AutosubTests(unittest.TestCase):
         for p in a.bench+("p01",):
             scores[p].update(minutes=0,appeared=False,points=0)
         self.assertEqual(select_lineup(a,players,rules,scores),h.starters)
+
+class SeasonBoundaryTests(unittest.TestCase):
+    def test_chip_inventory_expires_and_resets_at_configured_boundary(self):
+        _,rules,state,players=load_visible(V);a=action_from(read(A)["hold"])
+        rules=replace(rules,chip_reset_after=19)
+        # GW19 uses last first-half chip, but GW20 has a new set.
+        tr=apply(rules,replace(state,gameweek=19,chips=("TC",)),players,replace(a,chip="TC"))
+        self.assertEqual(tr.state.gameweek,20)
+        self.assertEqual(tr.state.chips,("BB","TC"))
+        tr=apply(rules,replace(state,gameweek=19,chips=("TC",)),players,a)
+        self.assertEqual(tr.state.chips,("BB","TC"))
+        tr=apply(rules,replace(state,gameweek=18,chips=("TC",)),players,replace(a,chip="TC"))
+        self.assertEqual(tr.state.chips,())
+        tr=apply(rules,replace(state,gameweek=20,chips=("TC",)),players,replace(a,chip="TC"))
+        self.assertEqual(tr.state.chips,())
+        self.assertEqual(tr.state.free_transfers,2)
+    def test_deadline_equality_is_not_predeadline(self):
+        from fpl_bench.replay import parse_visible
+        doc=read(V);doc["evidence"][0]["observed_at"]=doc["deadline"]
+        with self.assertRaisesRegex(ValueError,"deadline"):
+            parse_visible(doc)
+
+    def test_triple_captain_fallback_and_bench_boost_no_autosub(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)
+            base=read(A)["hold"]
+            actions={"tc":{**base,"chip":"TC"},"bb":{**base,"chip":"BB"}}
+            (p/"a.json").write_text(json.dumps(actions))
+            (p/"c.json").write_text(json.dumps(offer(V,p/"a.json")))
+            o=ROOT/"fixtures/verifier/vice-fallback.json"
+            reports=evaluate(V,p/"c.json",o)["results"]
+            self.assertEqual(reports["tc"]["captain"],"p09")
+            self.assertEqual(reports["tc"]["captain_extra"],16)
+            self.assertEqual(len(reports["bb"]["scoring_lineup"]),15)
+            self.assertEqual(reports["bb"]["autosub_in"],[])
+            both=evaluate(V,p/"c.json",ROOT/"fixtures/verifier/both-captains-miss.json")["results"]
+            self.assertIsNone(both["tc"]["captain"])
+            self.assertEqual(both["tc"]["captain_extra"],0)

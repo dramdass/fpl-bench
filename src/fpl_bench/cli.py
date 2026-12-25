@@ -19,9 +19,15 @@ def main():
     q=sub.add_parser('suite-trace');q.add_argument('manifest');q.add_argument('submission');q.add_argument('out')
     q=sub.add_parser('suite-inputs');q.add_argument('manifest');q.add_argument('out')
     q=sub.add_parser('run-policy');q.add_argument('manifest');q.add_argument('name');q.add_argument('policy_out');q.add_argument('report_out');q.add_argument('--timeout',type=float,default=10);q.add_argument('--trusted-local',action='store_true');q.add_argument('command',nargs=argparse.REMAINDER)
+    q=sub.add_parser('asof-select');q.add_argument('manifest');q.add_argument('receipt');q.add_argument('--synthetic-visible-out')
     a=p.parse_args()
     if a.cmd=="offer": result=offer(a.visible,a.actions)
     elif a.cmd=="verify": result=evaluate(a.visible,a.candidates,a.oracle)
+    elif a.cmd=='asof-select':
+        from .asof import select
+        receipt,visible=select(a.manifest,materialize=bool(a.synthetic_visible_out))
+        if visible is not None:write(a.synthetic_visible_out,visible)
+        write(a.receipt,receipt);return
     elif a.cmd=='run-policy':
         from .runner import run_policy
         command=a.command[1:] if a.command and a.command[0]=='--' else a.command
@@ -45,7 +51,7 @@ def main():
         visible,chosen=read(a.visible),read(a.candidates)
         if chosen["visible_sha256"]!=digest(visible):raise ValueError("candidate ancestry mismatch")
         result={"schema_version":"ATIF-v1.8","trajectory_id":"synthetic-"+digest(chosen)[:24],
-                "agent":{"name":"fpl-bench-fixture","version":"0.1.1"},
+                "agent":{"name":"fpl-bench-fixture","version":"0.1.2"},
                 "extra":{"synthetic":True,"visible_sha256":digest(visible),"candidate_sha256":digest(chosen),"capture_kind":"decision-candidate-only","partial_capture":True},
                 "steps":[{"step_id":1,"source":"user","message":"Compare legal actions from predeadline synthetic evidence."},
                          {"step_id":2,"source":"agent","message":json.dumps(chosen,sort_keys=True)}]}

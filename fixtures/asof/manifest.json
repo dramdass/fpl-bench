@@ -1,0 +1,86 @@
+{
+  "deadline": "2027-01-02T12:00:00+00:00",
+  "gameweek": 10,
+  "records": [
+    {
+      "available_at": "2027-01-02T10:05:00+00:00",
+      "file": "rules.json",
+      "gameweek": 10,
+      "id": "rules-latest",
+      "kind": "rules",
+      "observed_at": "2027-01-02T10:00:00+00:00",
+      "season": "synthetic-rules-v1",
+      "sha256": "edc7fe08697ac2a35f0c550c0ef93cc3c8600dc64f15ffce5f41237dc67603cd",
+      "source_revision": "synthetic-v1"
+    },
+    {
+      "available_at": "2027-01-02T10:05:00+00:00",
+      "file": "state.json",
+      "gameweek": 10,
+      "id": "state-latest",
+      "kind": "state",
+      "observed_at": "2027-01-02T10:00:00+00:00",
+      "season": "synthetic-rules-v1",
+      "sha256": "d4a30010751c20e4a1c6fb2906899d7f493f030a717e6e5930953684e0eb75af",
+      "source_revision": "synthetic-v1"
+    },
+    {
+      "available_at": "2027-01-02T10:05:00+00:00",
+      "file": "players.json",
+      "gameweek": 10,
+      "id": "players-latest",
+      "kind": "players",
+      "observed_at": "2027-01-02T10:00:00+00:00",
+      "season": "synthetic-rules-v1",
+      "sha256": "692591bebe3041d8a284b490b10151db7694e67d10f7f9e20cfcd8da73ed4bce",
+      "source_revision": "synthetic-v1"
+    },
+    {
+      "available_at": "2027-01-02T09:05:00+00:00",
+      "file": "state-old.json",
+      "gameweek": 10,
+      "id": "state-old",
+      "kind": "state",
+      "observed_at": "2027-01-02T09:00:00+00:00",
+      "season": "synthetic-rules-v1",
+      "sha256": "222c53f4289d0a3e125ef604027174ef657c1e0370b57343bb3cadb356a82b62",
+      "source_revision": "synthetic-v1"
+    },
+    {
+      "available_at": "2027-01-02T12:01:00+00:00",
+      "file": "must-not-read.json",
+      "gameweek": 10,
+      "id": "state-late",
+      "kind": "state",
+      "observed_at": "2027-01-02T11:30:00+00:00",
+      "season": "synthetic-rules-v1",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "source_revision": "synthetic-v1"
+    },
+    {
+      "available_at": "2027-01-02T10:05:00+00:00",
+      "file": "must-not-read.json",
+      "gameweek": 10,
+      "id": "state-other",
+      "kind": "state",
+      "observed_at": "2027-01-02T10:00:00+00:00",
+      "season": "other-season",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "source_revision": "synthetic-v1"
+    },
+    {
+      "available_at": "2027-01-02T12:00:00+00:00",
+      "file": "must-not-read.json",
+      "gameweek": 10,
+      "id": "state-at-deadline",
+      "kind": "state",
+      "observed_at": "2027-01-02T11:50:00+00:00",
+      "season": "synthetic-rules-v1",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "source_revision": "synthetic-v1"
+    }
+  ],
+  "schema": "fpl-asof/v1",
+  "season": "synthetic-rules-v1",
+  "synthetic": true
+}

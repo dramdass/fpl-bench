@@ -1,0 +1,65 @@
+{
+  "chips": [
+    "BB",
+    "TC"
+  ],
+  "free_transfer_cap": 5,
+  "max_club": 3,
+  "maximum": [
+    [
+      "GK",
+      1
+    ],
+    [
+      "DEF",
+      5
+    ],
+    [
+      "MID",
+      5
+    ],
+    [
+      "FWD",
+      3
+    ]
+  ],
+  "minimum": [
+    [
+      "GK",
+      1
+    ],
+    [
+      "DEF",
+      3
+    ],
+    [
+      "MID",
+      2
+    ],
+    [
+      "FWD",
+      1
+    ]
+  ],
+  "quotas": [
+    [
+      "GK",
+      2
+    ],
+    [
+      "DEF",
+      5
+    ],
+    [
+      "MID",
+      5
+    ],
+    [
+      "FWD",
+      3
+    ]
+  ],
+  "season": "synthetic-rules-v1",
+  "starters": 11,
+  "transfer_hit": 4
+}

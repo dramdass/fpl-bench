@@ -12,6 +12,9 @@ from .environment import Rules, Player, Holding, State, Action, apply, require, 
 MAX_JSON_BYTES = 2 * 1024 * 1024
 
 def read(path):
+    return read_with_sha256(path)[0]
+
+def read_with_sha256(path):
     def unique(pairs):
         d={}
         for k,v in pairs:
@@ -37,7 +40,7 @@ def read(path):
             require(depth<=64 and nodes<=100000,"JSON exceeds nesting/node limit")
             if isinstance(x,dict):stack.extend((v,depth+1) for v in x.values())
             elif isinstance(x,list):stack.extend((v,depth+1) for v in x)
-        return result
+        return result,sha256(data).hexdigest()
     except (OSError,UnicodeError,RecursionError) as e:
         raise ValueError("unreadable, non-regular or deeply nested JSON") from e
 
@@ -58,12 +61,17 @@ def parse_visible(doc):
     require(doc["schema"]=="fpl-visible/v1" and doc["synthetic"] is True,"unsupported fixture")
     cutoff=time(doc["deadline"])
     ev=doc["evidence"]
-    require(type(ev) is list and len(ev)==3 and all(isinstance(e,dict) and set(e)=={"kind","observed_at","sha256"} and isinstance(e["kind"],str) for e in ev) and {e["kind"] for e in ev}=={"players","state","rules"},"missing or duplicate evidence")
+    require(type(ev) is list and len(ev)==3 and all(isinstance(e,dict) and {"kind","observed_at","sha256"}<=set(e)<={"kind","observed_at","available_at","sha256"} and isinstance(e["kind"],str) for e in ev) and {e["kind"] for e in ev}=={"players","state","rules"},"missing or duplicate evidence")
     for e in ev:
-        require(set(e)=={"kind","observed_at","sha256"} and time(e["observed_at"])<=cutoff,"future evidence or invalid record")
+        observed=time(e["observed_at"])
+        available=time(e.get("available_at",e["observed_at"]))
+        require(observed<=available<cutoff,"future evidence or at deadline or invalid record")
         require(e["sha256"]==digest(doc[e["kind"]]),"evidence digest mismatch")
     raw=doc["rules"]
-    require(isinstance(raw,dict) and set(raw)=={"season","quotas","minimum","maximum","max_club","starters","transfer_hit","free_transfer_cap","chips"},"invalid rule fields")
+    required={"season","quotas","minimum","maximum","max_club","starters","transfer_hit","free_transfer_cap","chips"}
+    require(isinstance(raw,dict) and required<=set(raw)<=required|{"chip_reset_after"},"invalid rule fields")
+    reset=raw.get("chip_reset_after")
+    require(reset is None or (type(reset) is int and 1<=reset<38),"invalid chip reset boundary")
     positions={"GK","DEF","MID","FWD"}
     for k in ("quotas","minimum","maximum"):
         rows=raw[k]

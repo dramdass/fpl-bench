@@ -18,6 +18,7 @@ class Rules:
     transfer_hit: int
     free_transfer_cap: int
     chips: tuple[str, ...]
+    chip_reset_after: int | None = None
 
 @dataclass(frozen=True)
 class Player:
@@ -94,6 +95,11 @@ def apply(rules, state, players, action):
     require(action.captain in action.starters and action.vice in action.starters and action.captain!=action.vice,"invalid captain/vice")
     # Only normal, TC, BB modelled. Wildcard/free hit deliberately rejected.
     hit=max(0,len(outs)-state.free_transfers)*rules.transfer_hit
+    remaining=tuple(c for c in state.chips if c!=action.chip)
+    # The unused first-period chip inventory expires; the new period receives
+    # a fresh supported set, not a stack of unused plus new chips.
+    if rules.chip_reset_after is not None and state.gameweek==rules.chip_reset_after:
+        remaining=rules.chips
     nxt=State(state.gameweek+1, bank, min(rules.free_transfer_cap,max(0,state.free_transfers-len(outs))+1),
-              squad, tuple(c for c in state.chips if c!=action.chip))
+              squad, remaining)
     return Transition(nxt, action, hit)
