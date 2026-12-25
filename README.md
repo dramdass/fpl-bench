@@ -206,7 +206,7 @@ uv run --locked fpl-bench asof-select fixtures/asof/manifest.json runs/asof-rece
 uv run --locked fpl-bench offer runs/asof-visible.json fixtures/visible/actions.json runs/asof-candidates.json
 ```
 
-The fixture has seven manifests rows: four eligible snapshots, two later than
+The fixture has seven manifest records: four eligible snapshots, two later than
 or equal to the cutoff, and one other season. Three latest kinds are selected.
 The excluded file names intentionally do not exist. A synthetic manifest may
 materialize a validated visible observation; actual data manifests (set
