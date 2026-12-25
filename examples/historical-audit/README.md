@@ -46,3 +46,10 @@ was made here.
 A separate [CC0 match-results proxy](../defence-choice/README.md) explores a
 narrow related decision task with legitimate data, not a replacement for
 official FPL ground truth.
+
+We also reviewed the [StatsBomb Public Data User Agreement](https://github.com/hudl/open-data/blob/4b73468fc5b0f1950f9f66fada70ad3a4f9327cb/LICENSE.pdf).
+It permits research subject to conditions, limits commercial use of data and
+derived analysis, and asks users to provide registration details and include
+its logo in published analysis. No StatsBomb data was accessed or registration
+submitted. The CC0 proxy uses a different, explicitly open match-results
+source and no StatsBomb material.

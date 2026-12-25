@@ -1,7 +1,7 @@
 {
   "schema": "fpl-historical-metadata-audit/v1",
   "season": "2024-25",
-  "retrieved_on": "2026-12-26",
+  "retrieved_on": "2026-12-25",
   "rights_cleared": false,
   "snapshot_source": {"repository":"https://github.com/Randdalf/fplcache","revision":"42c46a856e6147d02647cc0f940517998e11b5cf","repository_license":"Unlicense"},
   "outcome_source": {"repository":"https://github.com/vaastav/Fantasy-Premier-League","revision":"7ca01d3821a68ced454cd1f2195be40ed697629b","repository_license":"NOASSERTION (code MIT; underlying data expressly excluded from ownership)"},

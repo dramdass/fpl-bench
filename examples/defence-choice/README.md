@@ -43,7 +43,7 @@ No search over hyperparameters, datasets or cutoffs was performed.
   The prior-rate policy can update from completed earlier-day results,
   including previous held-out dates; no future scores enter the feature.
 - Compare both on identical eligible fixtures. For uncertainty, resample
-  paired outcomes by official matchday group (10,000 deterministic bootstrap
+  paired outcomes by archive matchday group (10,000 deterministic bootstrap
   draws). This small cluster interval is descriptive, not a guarantee.
 
 ## Observed results
