@@ -19,6 +19,9 @@ jobs:
           uv run --locked fpl-bench suite-submit fixtures/suite/visible/manifest.json fixtures/suite/visible/policies.json runs/suite-submission.json
           uv run --locked fpl-bench suite-trace fixtures/suite/visible/manifest.json runs/suite-submission.json runs/suite-traces
           uv run --locked fpl-bench suite-score fixtures/suite/visible/manifest.json runs/suite-submission.json fixtures/suite/verifier/manifest.json runs/suite-report.json
+          uv run --locked fpl-bench run-policy --trusted-local --timeout 2 fixtures/suite/visible/manifest.json abstain runs/abstain-policy.json runs/abstain-run.json -- "$(pwd)/.venv/bin/python" -c 'import sys,json;json.load(sys.stdin);print(json.dumps({"schema":"fpl-policies/v1","policies":{"abstain":{}}}))'
+          uv run --locked fpl-bench suite-submit fixtures/suite/visible/manifest.json runs/abstain-policy.json runs/abstain-submission.json
+          uv run --locked fpl-bench suite-score fixtures/suite/visible/manifest.json runs/abstain-submission.json fixtures/suite/verifier/manifest.json runs/abstain-report.json
       - run: |
           uv run --locked --with 'atif-evals @ git+https://github.com/dramdass/atif-evals@v0.1.6' python -m atif_evals validate runs/trace.json
           uv run --locked --with 'atif-evals @ git+https://github.com/dramdass/atif-evals@v0.1.6' python -m atif_evals validate runs/suite-traces

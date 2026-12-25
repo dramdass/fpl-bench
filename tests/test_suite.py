@@ -61,3 +61,33 @@ class SuiteTests(unittest.TestCase):
         self.assertEqual(len(bundle["observations"]),6)
         self.assertNotIn("outcome",json.dumps(bundle))
         self.assertEqual(set(bundle["observations"]),set(submit(V,P)["eligible"]))
+
+    def test_duplicate_semantic_outcome_reordered_and_new_timestamp(self):
+        shutil.copytree(O.parent,self.d/"oracle")
+        o=self.d/"oracle/manifest.json";d=read(o)
+        first=d["cases"][0]
+        changed=read(o.parent/first["outcome"])
+        changed["scores"].reverse()
+        changed["resolved_at"]="2027-01-04T00:00:00+00:00"
+        self.write("oracle/alternate.json",changed)
+        d["cases"].append({**first,"id":"new","outcome":"alternate.json","outcome_sha256":digest(changed)})
+        o.write_text(json.dumps(d))
+        with self.assertRaisesRegex(ValueError,"duplicate outcome"):
+            score(V,self.write("s.json",submit(V,P)),o)
+
+    def test_forged_submission_unknown_observation_rejected(self):
+        a=submit(V,P)
+        a["policies"]["hold"]["not-an-observation"]={}
+        with self.assertRaisesRegex(ValueError,"unknown observation"):
+            score(V,self.write("s.json",a),O)
+
+    def test_visible_bundle_never_rereads_verified_document(self):
+        from unittest.mock import patch
+        from fpl_bench.suite import visible_bundle
+        calls={}
+        def counted(path):
+            p=str(path);calls[p]=calls.get(p,0)+1
+            if calls[p]>1:raise AssertionError("reread verified bytes")
+            return read(path)
+        with patch("fpl_bench.suite.read",side_effect=counted):
+            self.assertEqual(len(visible_bundle(V)["observations"]),6)

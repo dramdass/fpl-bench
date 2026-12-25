@@ -88,6 +88,38 @@ not evidence that any method wins at FPL. The candidate process may be run
 with only the visible directory; actual adversarial isolation remains future
 work.
 
+## Bounded policy subprocess (trusted local only)
+
+A policy executable may read one visible input JSON bundle from standard input
+and emit one named `fpl-policies/v1` JSON object on standard output. The
+following runnable example deliberately abstains:
+
+```sh
+uv run --locked fpl-bench run-policy --trusted-local --timeout 2 \
+  fixtures/suite/visible/manifest.json abstain runs/abstain-policy.json runs/abstain-run.json \
+  -- "$(pwd)/.venv/bin/python" -c 'import sys,json;json.load(sys.stdin);print(json.dumps({"schema":"fpl-policies/v1","policies":{"abstain":{}}}))'
+uv run --locked fpl-bench suite-submit fixtures/suite/visible/manifest.json runs/abstain-policy.json runs/abstain-submission.json
+uv run --locked fpl-bench suite-score fixtures/suite/visible/manifest.json runs/abstain-submission.json fixtures/suite/verifier/manifest.json runs/abstain-report.json
+```
+
+Only the verified eligible observations are sent, without oracle paths or
+inherited credential environment variables. The runner uses a temporary
+working directory, a POSIX process group, wall-time timeout and 2 MiB output
+file cap. It validates exactly one named policy and records input/output
+digests, elapsed time and coverage. A timeout, invalid output, nonzero exit,
+launch failure or output limit produces an empty action map plus explicit
+execution status; scoring records missing actions, not fabricated zeros.
+The runner deliberately does **not** claim a security sandbox: hostile code
+may access host files or network regardless of the temporary directory.
+Use only trusted local programs, or an independently enforced isolated
+worker with read-only visible mounts and disabled network. No raw child
+stdout/stderr is persisted in the execution report.
+
+JSON loaders reject duplicate keys, nonfinite numbers, oversized files,
+non-regular files and unsupported nested structures. Visible documents are
+read once, validated and retained in memory. Oracle duplicate checking uses
+normalized player outcome labels, not publication timestamps or row order.
+
 ## Boundary and lineage
 
 ```text
@@ -211,3 +243,14 @@ and synthetic counterfactuals as separate evaluation arms; do not call
 historic replay proof of forward-looking skill. First gate is simulator
 parity, then timestamp/coverage audit, then matched baseline comparisons,
 then isolated candidate execution and prospective policy learning.
+
+### Gym, benchmark, agent
+
+The benchmark owns independent scoring and immutable factual outcome labels.
+A future FPL Gym would expose a reset/step interaction contract
+(observation, action, transition, reward, termination), allowing decision
+transformers, RL, classical search and LLM policies to share the same
+environment. The present single-gameweek contextual task comes first.
+A sequential season gym needs historical state-transition parity, including
+chip and price rules, and an isolated agent boundary. Hypothetical simulator
+rollouts may guide search but never substitute for independent outcome labels.

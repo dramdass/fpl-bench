@@ -1,7 +1,7 @@
 """Offline outcome evaluator, deliberately independent of candidate creation."""
 from dataclasses import asdict
 from itertools import combinations
-from .replay import read, digest, time, load_visible, action_from
+from .replay import read, digest, time, load_visible, parse_visible, action_from
 from .environment import apply, formation, require
 
 def participated(score):
@@ -35,13 +35,14 @@ def evaluate(visible, candidates, oracle):
     return evaluate_receipt(visible,read(candidates),read(oracle))
 
 def evaluate_receipt(visible, chosen, outcome):
-    doc,rules,state,players=load_visible(visible)
-    require(set(chosen)=={"schema","visible_sha256","candidates"} and chosen["schema"]=="fpl-candidates/v1" and chosen["visible_sha256"]==digest(doc),"candidate ancestry mismatch")
-    require(set(outcome)=={"schema","synthetic","visible_sha256","resolved_at","scores"} and outcome["schema"]=="fpl-outcome/v1" and outcome["synthetic"] is True and outcome["visible_sha256"]==digest(doc),"oracle ancestry mismatch")
+    doc,rules,state,players=parse_visible(visible) if isinstance(visible,dict) else load_visible(visible)
+    require(isinstance(chosen,dict) and set(chosen)=={"schema","visible_sha256","candidates"} and chosen["schema"]=="fpl-candidates/v1" and chosen["visible_sha256"]==digest(doc),"candidate ancestry mismatch")
+    require(isinstance(outcome,dict) and set(outcome)=={"schema","synthetic","visible_sha256","resolved_at","scores"} and outcome["schema"]=="fpl-outcome/v1" and outcome["synthetic"] is True and outcome["visible_sha256"]==digest(doc),"oracle ancestry mismatch")
     require(time(outcome["resolved_at"])>time(doc["deadline"]),"outcome not postdeadline")
     scores={}
+    require(isinstance(outcome["scores"],list) and len(outcome["scores"])==len(players),"incomplete outcome coverage")
     for r in outcome["scores"]:
-        require(set(r)=={"id","points","minutes","appeared","carded"} and r["id"] not in scores and r["id"] in players and type(r["points"]) is int and type(r["minutes"]) is int and r["minutes"]>=0 and type(r["appeared"]) is bool and type(r["carded"]) is bool and (r["minutes"]==0 or r["appeared"]) and (r["points"]==0 or participated(r)),"invalid/duplicate outcome")
+        require(isinstance(r,dict) and set(r)=={"id","points","minutes","appeared","carded"} and isinstance(r["id"],str) and r["id"] not in scores and r["id"] in players and type(r["points"]) is int and type(r["minutes"]) is int and r["minutes"]>=0 and type(r["appeared"]) is bool and type(r["carded"]) is bool and (r["minutes"]==0 or r["appeared"]) and (r["points"]==0 or participated(r)),"invalid/duplicate outcome")
         scores[r["id"]]=r
     require(set(scores)==set(players),"incomplete outcome coverage")
     reports={}
