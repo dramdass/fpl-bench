@@ -44,3 +44,13 @@ class SuiteTests(unittest.TestCase):
         o=self.d/"oracle/manifest.json";d=read(o)
         f=o.parent/d["cases"][0]["outcome"];a=read(f);a["scores"][0]["points"]+=1;f.write_text(json.dumps(a))
         with self.assertRaisesRegex(ValueError,"outcome digest mismatch"):score(V,self.write("s.json",submit(V,P)),o)
+
+    def test_malformed_policy_action_is_counted_illegal_not_crash(self):
+        p=read(P)
+        key=next(iter(p["policies"]["hold"]))
+        for broken in (None,{"transfers":[["p01"]]},[],{"transfers":[]}):
+            copy=json.loads(json.dumps(p));copy["policies"]["hold"][key]=broken
+            s=self.write("s.json",submit(V,self.write("p.json",copy)))
+            r=score(V,s,O)
+            self.assertGreater(r["policies"]["hold"]["coverage"]["illegal"],0)
+            self.assertEqual(r["policies"]["captain"]["coverage"]["scored"],11)

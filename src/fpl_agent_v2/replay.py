@@ -45,7 +45,11 @@ def load_visible(path):
     return doc,rules,state,players
 
 def action_from(doc):
-    require(set(doc)=={"transfers","starters","bench","captain","vice","chip"},"invalid action fields")
+    require(isinstance(doc,dict) and set(doc)=={"transfers","starters","bench","captain","vice","chip"},"invalid action fields")
+    identifier=lambda x:isinstance(x,str) and bool(x)
+    require(isinstance(doc["transfers"],list) and all(isinstance(t,list) and len(t)==2 and all(identifier(x) for x in t) for t in doc["transfers"]),"invalid transfer shape")
+    require(all(isinstance(doc[k],list) and all(identifier(x) for x in doc[k]) for k in ("starters","bench")),"invalid lineup shape")
+    require(identifier(doc["captain"]) and identifier(doc["vice"]) and (doc["chip"] is None or identifier(doc["chip"])),"invalid captain/chip shape")
     return Action(tuple(tuple(t) for t in doc["transfers"]),tuple(doc["starters"]),tuple(doc["bench"]),doc["captain"],doc["vice"],doc["chip"])
 
 def offer(visible_path, actions_path):
@@ -54,9 +58,8 @@ def offer(visible_path, actions_path):
     require(isinstance(candidates,dict) and candidates,"candidate actions required")
     rows={}
     for name,data in sorted(candidates.items()):
-        action=action_from(data)
         try:
-            tr=apply(rules,state,players,action)
+            tr=apply(rules,state,players,action_from(data))
             rows[name]={"legal":True,"action":data,"hit":tr.hit,"next_state":asdict(tr.state)}
         except ValueError as e:
             rows[name]={"legal":False,"action":data,"reason":str(e)}
