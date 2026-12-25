@@ -38,3 +38,20 @@ class DefenceProxyTests(unittest.TestCase):
         self.assertEqual(report["matched_coverage"]["held_out"],{"total":2,"eligible":1,"missing":1})
         self.assertEqual(report["held_out"]["home_points"],4)
         self.assertEqual(report["held_out"]["prior_rate_points"],4)
+    def test_local_candidate_trace_contains_no_target_outcome(self):
+        import tempfile,json
+        day=date(2025,3,1);rows=[]
+        for team in ("A","B"):
+            for i in range(5):
+                rows.append((day-timedelta(days=10-i),i+1,team,team+"-opp-"+str(i),1,0))
+        rows.append((day,6,"A","B",3,0))
+        records=[];r=proxy.evaluate(rows,local_records=records)
+        with tempfile.TemporaryDirectory() as d:
+            path=Path(d)/"local"
+            summary=proxy.write_local_evidence(path,records)
+            self.assertEqual(summary["candidate_traces"],2)
+            outcomes=json.loads((path/"verifier-outcomes.json").read_text())["outcomes"]
+            traces=[json.loads(p.read_text()) for p in (path/"traces").glob("*.json")]
+            self.assertEqual({proxy.canonical_digest(t) for t in traces},{o["trace_sha256"] for o in outcomes})
+            self.assertTrue(all("target_goals" not in json.dumps(t) and "proxy_reward" not in json.dumps(t) for t in traces))
+            self.assertTrue(all(o["target_goals"]==[3,0] for o in outcomes))

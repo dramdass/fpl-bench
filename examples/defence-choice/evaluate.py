@@ -7,7 +7,7 @@ the target fixture (home/away identity) is supplied retrospectively.
 from collections import defaultdict
 from datetime import date
 from hashlib import sha256
-import argparse,json,random,statistics,re
+import argparse,json,random,statistics,re,os
 from pathlib import Path
 
 CUTOFF=date(2025,3,1) # chronological final-season evaluation split
@@ -43,7 +43,22 @@ def parse(doc):
         matches.append((day,int(match.group(1)),home,away,ft[0],ft[1]))
     return sorted(matches)
 
-def evaluate(matches,cutoff=CUTOFF):
+def canonical_digest(obj):
+    return sha256(json.dumps(obj,sort_keys=True,separators=(",",":"),allow_nan=False).encode()).hexdigest()
+
+def select_side(visible, policy):
+    if policy=="home":return "home"
+    def rate(side):
+        prior=visible[side+"_prior_clean_sheets"]
+        return (sum(prior)+PSEUDOCOUNT*PRIOR_RATE)/(len(prior)+PSEUDOCOUNT)
+    if policy!="prior-rate":raise ValueError("unknown policy")
+    return "home" if rate("home")>=rate("away") else "away"
+
+def independent_reward(side, home_goals, away_goals):
+    require(side in ("home","away"),"invalid choice")
+    return 4*int((away_goals if side=="home" else home_goals)==0)
+
+def evaluate(matches,cutoff=CUTOFF,local_records=None):
     # Build candidate decisions by day batch; no score from that same
     # calendar day is in the feature history, even if a game finished earlier.
     history=defaultdict(list);batches=defaultdict(list)
@@ -57,15 +72,22 @@ def evaluate(matches,cutoff=CUTOFF):
             # Matching eligibility for both baseline policies.
             if len(history[home])<MIN_PREVIOUS or len(history[away])<MIN_PREVIOUS:continue
             coverage[split]+=1
-            def rate(team):
-                recent=history[team][-WINDOW:]
-                return (sum(recent)+PSEUDOCOUNT*PRIOR_RATE)/(len(recent)+PSEUDOCOUNT)
-            # Ties choose home. All choices fixed before consuming target result.
-            defensive=home if rate(home)>=rate(away) else away
+            visible={"matchday":gw,"date":day.isoformat(),
+                     "home_prior_clean_sheets":history[home][-WINDOW:],
+                     "away_prior_clean_sheets":history[away][-WINDOW:]}
+            # Candidate choices receive no target goals. The verifier reads the
+            # independent factual result only after both choices are formed.
+            actions={policy:select_side(visible,policy) for policy in ("home","prior-rate")}
             if split=="held_out":
-                home_reward=4*int(ag==0)
-                defensive_reward=4*int((ag==0) if defensive==home else (hg==0))
-                rows.append((gw,home_reward,defensive_reward,int(defensive!=home)))
+                home_reward=independent_reward(actions["home"],hg,ag)
+                defensive_reward=independent_reward(actions["prior-rate"],hg,ag)
+                rows.append((gw,home_reward,defensive_reward,int(actions["prior-rate"]!="home")))
+                if local_records is not None:
+                    # Match identity is a local pseudonym; no club names in
+                    # trace, no outcome data in candidate trajectory.
+                    observation_id=canonical_digest([day.isoformat(),home,away])
+                    for policy,side in actions.items():
+                        local_records.append((observation_id,visible,policy,side,(hg,ag)))
         for _,gw,home,away,hg,ag in day_matches:
             history[home].append(int(ag==0));history[away].append(int(hg==0))
     groups=defaultdict(list)
@@ -91,15 +113,45 @@ def evaluate(matches,cutoff=CUTOFF):
             "gameweek_aggregates":[{"matchday":g,"matched":len(groups[g]),"home_points":sum(h for h,_,_ in groups[g]),"prior_rate_points":sum(d for _,d,_ in groups[g])} for g in keys],
             "method":{"prior_rate":PRIOR_RATE,"pseudocount":PSEUDOCOUNT,"window":WINDOW,"minimum_previous":MIN_PREVIOUS,"strict_prior_day":True,"bootstrap_seed":BOOTSTRAP_SEED,"bootstrap_draws":BOOTSTRAP_N}}
 
+def write_local_evidence(directory,records):
+    directory=Path(directory)
+    directory.mkdir(mode=0o700,parents=False,exist_ok=False)
+    traces=directory/"traces";traces.mkdir(mode=0o700)
+    verifier=[];trace_digests=[]
+    def private_json(path,obj):
+        fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
+        with os.fdopen(fd,"w") as f:json.dump(obj,f,sort_keys=True,indent=2);f.write("\n")
+    for observation,visible,policy,side,actual in records:
+        tid="defence-"+canonical_digest([observation,policy])[:24]
+        trace={"schema_version":"ATIF-v1.8","trajectory_id":tid,"agent":{"name":"defence-choice-proxy","version":"1"},
+               "extra":{"partial_capture":True,"capture_kind":"decision-candidate-only","observation_sha256":observation,
+                        "experiment":"retrospective-team-proxy"},
+               "steps":[{"step_id":1,"source":"user","message":json.dumps(visible,sort_keys=True)},
+                        {"step_id":2,"source":"agent","message":json.dumps({"policy":policy,"choice":side},sort_keys=True)}]}
+        h=canonical_digest(trace);trace_digests.append(h)
+        private_json(traces/(tid+".json"),trace)
+        verifier.append({"trace_sha256":h,"policy":policy,"target_goals":list(actual),"proxy_reward":independent_reward(side,*actual)})
+    private_json(directory/"verifier-outcomes.json",{"schema":"defence-choice-local-verifier/v1","outcomes":verifier})
+    return {"schema":"defence-choice-local-evidence-summary/v1","candidate_traces":len(trace_digests),
+            "verifier_outcomes":len(verifier),"trace_manifest_sha256":canonical_digest(sorted(trace_digests)),
+            "verifier_manifest_sha256":canonical_digest(verifier),
+            "claim":"local retrospective candidate traces, separate deterministic team-proxy outcomes; not official FPL parity"}
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("data");p.add_argument("--sha256",required=True);p.add_argument("--out",required=True)
+    p.add_argument("--local-trace-dir");p.add_argument("--trace-evidence")
     a=p.parse_args();raw=Path(a.data).read_bytes()
     require(len(raw)<=2*1024*1024,"input exceeds size limit")
     require(a.sha256==SOURCE_SHA256 and sha256(raw).hexdigest()==SOURCE_SHA256,"input bytes differ from pinned source digest")
     matches=parse(json.loads(raw))
     require(len(matches)==380 and len({t for _,_,h,a,_,_ in matches for t in (h,a)})==20,"unexpected season coverage")
-    result=evaluate(matches)
+    require(bool(a.local_trace_dir)==bool(a.trace_evidence),"trace directory and summary must be supplied together")
+    records=[] if a.local_trace_dir else None
+    result=evaluate(matches,local_records=records)
+    if records is not None:
+        evidence=write_local_evidence(a.local_trace_dir,records)
+        with Path(a.trace_evidence).open("x") as f:json.dump(evidence,f,indent=2,sort_keys=True);f.write("\n")
     result["source"]={"repository":"https://github.com/openfootball/football.json","revision":SOURCE_REVISION,"path":SOURCE_PATH,"sha256":a.sha256,"license":"CC0-1.0"}
     with Path(a.out).open("x") as f:json.dump(result,f,indent=2,sort_keys=True);f.write("\n")
 

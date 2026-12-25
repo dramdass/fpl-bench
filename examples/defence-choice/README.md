@@ -73,3 +73,20 @@ No match-level records or team selections are redistributed. The open dataset
 supplies club results, not player participation, prices or FPL labels.
 The [official-data archive audit](../historical-audit/README.md) explains why
 a genuine FPL historical outcome benchmark is still gated.
+
+## Optional local ATIF audit
+
+Add `--local-trace-dir "$tmp/local"` and `--trace-evidence "$tmp/trace-evidence.json"`
+to a fresh run. The 218 candidate-only ATIF v1.8 traces (two per matched fixture)
+contain prior clean-sheet indicators and the chosen side, **not target goals
+or reward**. Each target result and deterministic proxy score is written to a
+separate local verifier receipt joined by trace SHA-256. These are retrospective
+decision records, not live model trajectories or a substitute for official FPL
+outcome evaluation. The files use owner-only permissions and are not committed.
+Validate the directory with ATIF-evals v0.1.7; the candidate capture is expressly
+partial and must not be presented as a complete verifier-backed run.
+
+Only [trace-evidence.json](trace-evidence.json), which contains counts and
+manifest digests, is tracked. This is reproducible with the same input bytes
+and can be checked against a regenerated local evidence summary without
+redistributing match-level data.
