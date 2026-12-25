@@ -1,0 +1,116 @@
+{
+  "claim": "retrospective fixture-conditioned team clean-sheet proxy, not FPL player outcomes",
+  "cutoff": "2025-03-01",
+  "gameweek_aggregates": [
+    {
+      "home_points": 12,
+      "matchday": 28,
+      "matched": 10,
+      "prior_rate_points": 12
+    },
+    {
+      "home_points": 12,
+      "matchday": 29,
+      "matched": 9,
+      "prior_rate_points": 8
+    },
+    {
+      "home_points": 20,
+      "matchday": 30,
+      "matched": 10,
+      "prior_rate_points": 16
+    },
+    {
+      "home_points": 8,
+      "matchday": 31,
+      "matched": 10,
+      "prior_rate_points": 12
+    },
+    {
+      "home_points": 4,
+      "matchday": 32,
+      "matched": 10,
+      "prior_rate_points": 4
+    },
+    {
+      "home_points": 4,
+      "matchday": 33,
+      "matched": 10,
+      "prior_rate_points": 16
+    },
+    {
+      "home_points": 12,
+      "matchday": 34,
+      "matched": 10,
+      "prior_rate_points": 12
+    },
+    {
+      "home_points": 12,
+      "matchday": 35,
+      "matched": 10,
+      "prior_rate_points": 12
+    },
+    {
+      "home_points": 8,
+      "matchday": 36,
+      "matched": 10,
+      "prior_rate_points": 16
+    },
+    {
+      "home_points": 20,
+      "matchday": 37,
+      "matched": 10,
+      "prior_rate_points": 16
+    },
+    {
+      "home_points": 8,
+      "matchday": 38,
+      "matched": 10,
+      "prior_rate_points": 8
+    }
+  ],
+  "held_out": {
+    "gameweek_clusters": 11,
+    "home_mean": 1.1009174311926606,
+    "home_points": 120,
+    "matches": 109,
+    "paired_cluster_bootstrap_95": [
+      -0.14953271028037382,
+      0.4036697247706422
+    ],
+    "paired_mean_difference": 0.11009174311926606,
+    "policy_disagreements": 40,
+    "prior_rate_mean": 1.2110091743119267,
+    "prior_rate_points": 132
+  },
+  "matched_coverage": {
+    "development": {
+      "eligible": 221,
+      "missing": 50,
+      "total": 271
+    },
+    "held_out": {
+      "eligible": 109,
+      "missing": 0,
+      "total": 109
+    }
+  },
+  "method": {
+    "bootstrap_draws": 10000,
+    "bootstrap_seed": 20250301,
+    "minimum_previous": 5,
+    "prior_rate": 0.3333333333333333,
+    "pseudocount": 3,
+    "strict_prior_day": true,
+    "window": 5
+  },
+  "schema": "defence-choice-proxy/v1",
+  "source": {
+    "license": "CC0-1.0",
+    "path": "2024-25/en.1.json",
+    "repository": "https://github.com/openfootball/football.json",
+    "revision": "d2e7f3a19cc33c927bc094a6206e6251475cfa20",
+    "sha256": "c3d18f552d83382cd4b6b21127adbbfe38e7f8618ddc979fb5404f2df07d0a75"
+  },
+  "total_matches": 380
+}

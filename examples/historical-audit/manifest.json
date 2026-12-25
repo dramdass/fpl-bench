@@ -1,0 +1,19 @@
+{
+  "schema": "fpl-historical-metadata-audit/v1",
+  "season": "2024-25",
+  "retrieved_on": "2026-12-26",
+  "rights_cleared": false,
+  "snapshot_source": {"repository":"https://github.com/Randdalf/fplcache","revision":"42c46a856e6147d02647cc0f940517998e11b5cf","repository_license":"Unlicense"},
+  "outcome_source": {"repository":"https://github.com/vaastav/Fantasy-Premier-League","revision":"7ca01d3821a68ced454cd1f2195be40ed697629b","repository_license":"NOASSERTION (code MIT; underlying data expressly excluded from ownership)"},
+  "cases": [
+    {"gameweek":36,"deadline":"2025-05-10T12:30:00Z","deadline_source":"https://www.premierleague.com/en/news/4304133",
+     "snapshot":{"path":"cache/2025/5/10/0632.json.xz","blob_sha":"3c6819dd643b9e727007bc021ead9a74ca044f0e","last_commit":"f331ffe54d8f2c32f68dafeb39f5072ffc266ab5","last_commit_at":"2025-05-10T06:32:10Z","bytes":146076},
+     "outcome":{"path":"data/2024-25/gws/gw36.csv","blob_sha":"9009ffcc89743c20885a75aa556a4ab3950594d7","last_commit":"e3a961c6b47342884268f59d6cb1730b3be194b2","last_commit_at":"2025-05-16T09:44:44Z","bytes":149170}},
+    {"gameweek":37,"deadline":"2025-05-16T17:00:00Z","deadline_source":"https://www.premierleague.com/en/news/4309430",
+     "snapshot":{"path":"cache/2025/5/16/1252.json.xz","blob_sha":"a2a898b800313b7a42cde479a691f761f4f80c9a","last_commit":"e57b398eb70294bebb3b28afe12bef005cbf73c0","last_commit_at":"2025-05-16T12:52:09Z","bytes":146048},
+     "outcome":{"path":"data/2024-25/gws/gw37.csv","blob_sha":"d92edd189c5fd4ffec4a5599afb66a5109f0494a","last_commit":"a7089bab28e2a6012cde62b4fbd692f975792a55","last_commit_at":"2025-05-24T12:26:14Z","bytes":148860}},
+    {"gameweek":38,"deadline":"2025-05-25T13:30:00Z","deadline_source":"https://www.premierleague.com/en/news/4316380",
+     "snapshot":{"path":"cache/2025/5/25/1247.json.xz","blob_sha":"7924a7cd4dfb288afb427b8798c6215dcaf97b6e","last_commit":"cd1809c6bb7735fda4ec786636ff3610fb5a5b6e","last_commit_at":"2025-05-25T12:47:47Z","bytes":146588},
+     "outcome":{"path":"data/2024-25/gws/gw38.csv","blob_sha":"5d82ddb918e57b15131ab53c65fc75ab84f155cd","last_commit":"59c767596750f554ba464de94cf4fce8664a6cbe","last_commit_at":"2025-06-04T15:20:23Z","bytes":149836}}
+  ]
+}

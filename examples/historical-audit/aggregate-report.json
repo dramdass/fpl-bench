@@ -1,0 +1,38 @@
+{
+  "cases": 3,
+  "nominal_postdeadline_outcome_files": 3,
+  "nominal_predeadline_snapshots": 3,
+  "rights_cleared": false,
+  "rows": [
+    {
+      "authenticated_availability": false,
+      "gameweek": 36,
+      "nominal_lead_seconds": 21470.0,
+      "nominal_snapshot_before_deadline": true,
+      "outcome_commit_after_deadline": true,
+      "scoring_eligible": false,
+      "verified_outcome_finality": false
+    },
+    {
+      "authenticated_availability": false,
+      "gameweek": 37,
+      "nominal_lead_seconds": 14871.0,
+      "nominal_snapshot_before_deadline": true,
+      "outcome_commit_after_deadline": true,
+      "scoring_eligible": false,
+      "verified_outcome_finality": false
+    },
+    {
+      "authenticated_availability": false,
+      "gameweek": 38,
+      "nominal_lead_seconds": 2533.0,
+      "nominal_snapshot_before_deadline": true,
+      "outcome_commit_after_deadline": true,
+      "scoring_eligible": false,
+      "verified_outcome_finality": false
+    }
+  ],
+  "schema": "fpl-historical-metadata-audit-report/v1",
+  "scores": null,
+  "scoring_eligible": 0
+}

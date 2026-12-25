@@ -229,6 +229,16 @@ and [official help](https://fantasy.premierleague.com/en/help) establish the two
 chip periods and expiry; use the captured deadline for each actual week
 rather than hardcoding a wall-clock date.
 
+## Real-data research (separate from FPL scorer)
+
+[Defence-choice proxy](examples/defence-choice/README.md) compares two
+fixed policies on 109 held-out actual match results from a pinned CC0 source.
+It is a club-level clean-sheet proxy, not a player or official FPL score.
+The paired interval includes zero. The
+[historical FPL metadata audit](examples/historical-audit/README.md) reports
+zero eligible official FPL scoring observations because rights, historical
+availability and outcome finality remain unverified.
+
 ## Next phases
 
 1. Validate official season rules beyond this slice, including Wildcard,

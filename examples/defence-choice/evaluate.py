@@ -19,6 +19,7 @@ BOOTSTRAP_SEED=20250301
 BOOTSTRAP_N=10000
 SOURCE_REVISION="d2e7f3a19cc33c927bc094a6206e6251475cfa20"
 SOURCE_PATH="2024-25/en.1.json"
+SOURCE_SHA256="c3d18f552d83382cd4b6b21127adbbfe38e7f8618ddc979fb5404f2df07d0a75"
 
 def require(ok,message):
     if not ok:raise ValueError(message)
@@ -95,7 +96,7 @@ def main():
     p.add_argument("data");p.add_argument("--sha256",required=True);p.add_argument("--out",required=True)
     a=p.parse_args();raw=Path(a.data).read_bytes()
     require(len(raw)<=2*1024*1024,"input exceeds size limit")
-    require(sha256(raw).hexdigest()==a.sha256,"input bytes differ from pinned source digest")
+    require(a.sha256==SOURCE_SHA256 and sha256(raw).hexdigest()==SOURCE_SHA256,"input bytes differ from pinned source digest")
     matches=parse(json.loads(raw))
     require(len(matches)==380 and len({t for _,_,h,a,_,_ in matches for t in (h,a)})==20,"unexpected season coverage")
     result=evaluate(matches)
