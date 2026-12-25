@@ -75,7 +75,7 @@ class ReplayTests(unittest.TestCase):
 if __name__=="__main__":unittest.main()
 
 class ChipTests(unittest.TestCase):
-    def test_chip_point_accounting_and_unimplemented_absence(self):
+    def test_chip_point_accounting_and_keeper_substitution(self):
         with tempfile.TemporaryDirectory() as d:
             p=Path(d)
             a=read(A)["hold"]
@@ -84,6 +84,59 @@ class ChipTests(unittest.TestCase):
             r=evaluate(V,p/"c.json",O)["results"]
             self.assertEqual(r["tc"]["net"]-r["normal"]["net"],3)
             self.assertEqual(r["bb"]["net"]-r["normal"]["net"],8)
-            o=read(O);o["scores"][0]["minutes"]=0
+            o=read(O);o["scores"][0].update(minutes=0,appeared=False,points=0)
             (p/"o.json").write_text(json.dumps(o))
-            with self.assertRaisesRegex(ValueError,"autosub"):evaluate(V,p/"c.json",p/"o.json")
+            self.assertIn("p02",evaluate(V,p/"c.json",p/"o.json")["results"]["normal"]["autosub_in"])
+
+
+class AutosubTests(unittest.TestCase):
+    def test_fixtures(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/"c.json";p.write_text(json.dumps(offer(V,A)))
+            def score(name):return evaluate(V,p,ROOT/f"fixtures/verifier/{name}.json")["results"]["hold"]
+            self.assertIn("p02",score("missed-keeper")["autosub_in"])
+            self.assertEqual(score("vice-fallback")["captain"],"p09")
+            self.assertIsNone(score("both-captains-miss")["captain"])
+            self.assertNotIn("p07",score("zero-minute-card")["autosub_in"])
+            self.assertEqual(score("zero-minute-card")["captain"],"p09")
+            self.assertEqual(len(score("multiple-absences")["autosub_in"]),3)
+
+    def test_exhaustive_absence_masks_and_bench_orders(self):
+        from itertools import permutations
+        from fpl_agent_v2.environment import formation
+        from fpl_agent_v2.verifier import select_lineup
+        _,rules,state,players=load_visible(V)
+        h=action_from(read(A)["hold"])
+        # Every availability mask for the 15-player squad, with all six
+        # orderings of the outfield bench (196,608 deterministic states).
+        for perm in permutations(("p07","p12","p15")):
+            a=replace(h,bench=("p02",)+perm)
+            for mask in range(1<<15):
+                unavailable={x for i,x in enumerate(a.starters+a.bench) if mask & (1<<i)}
+                scores={p:{"minutes":0 if p in unavailable else 90,"appeared":p not in unavailable,"carded":False} for p in players}
+                lineup=select_lineup(a,players,rules,scores)
+                self.assertEqual(len(lineup),11)
+                self.assertEqual(len(set(lineup)),11)
+                self.assertTrue(formation(lineup,players,rules))
+                self.assertTrue(set(a.starters)-unavailable<=set(lineup))
+                self.assertTrue(all(scores[p]["minutes"]>0 for p in set(lineup)-set(a.starters)))
+                self.assertEqual("p02" in lineup,"p01" in unavailable and "p02" not in unavailable)
+        # With three starting defenders, only a defender can fill a missing defender;
+        # a higher-priority midfielder or forward is not eligible.
+        a=replace(h,starters=tuple("p12" if p=="p06" else p for p in h.starters),bench=("p02","p15","p07","p06"))
+        scores={p:{"minutes":0 if p=="p03" else 90,"appeared":p!="p03","carded":False} for p in players}
+        lineup=select_lineup(a,players,rules,scores)
+        self.assertIn("p07",lineup);self.assertNotIn("p15",lineup)
+
+    def test_bench_priority_not_points_and_no_eligible_replacement(self):
+        from fpl_agent_v2.verifier import select_lineup
+        _,rules,state,players=load_visible(V)
+        h=action_from(read(A)["hold"])
+        scores={p:{"minutes":90,"appeared":True,"carded":False,"points":999 if p=="p15" else 1} for p in players}
+        scores["p08"].update(minutes=0,appeared=False,points=0)
+        a=replace(h,bench=("p02","p12","p15","p07"))
+        self.assertIn("p12",select_lineup(a,players,rules,scores))
+        self.assertNotIn("p15",select_lineup(a,players,rules,scores))
+        for p in a.bench+("p01",):
+            scores[p].update(minutes=0,appeared=False,points=0)
+        self.assertEqual(select_lineup(a,players,rules,scores),h.starters)

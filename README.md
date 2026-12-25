@@ -66,16 +66,42 @@ do not substitute the decision trace for ground truth.
 - Prices in integer tenths of millions; half-profit sale rule; check funding;
   free transfer rollover capped by season configuration and per-transfer hits.
 - Normal, Triple Captain and Bench Boost points, consumed chip inventory.
-- Oracle supplies realized aggregate player points/minutes. This slice rejects
-  non-playing starters rather than inventing autosubs or vice fallback.
+- Oracle supplies realized aggregate points, minutes, appearance and card
+  status. Substitutions preserve formation and bench order; the goalkeeper
+  is handled separately. Captain fallback uses minutes, not card status.
+  The verifier treats no-appearance card recipients as participants for
+  substitution, not captaincy. Missing starters without a legal bench
+  replacement contribute zero. Bench Boost counts all players once.
+  Multiple absences select the largest legal replacement set, breaking ties
+  by bench priority; historical FPL match-level parity remains unverified.
 - No Wildcard or Free Hit semantics, no half-season chip resets, no live pricing,
   official scoring event calculation, mini-league/rival objectives or multiweek
   planning yet. Config is synthetic and real season rules remain unverified.
 
+## Rule evidence
+
+The Premier League's [FPL rules explanation](https://www.premierleague.com/en/news/4661029/fpl-rules-copilot)
+and [official FAQs](https://fantasy.premierleague.com/help/faqs), reviewed
+December 25, 2026 (2026/27 season), distinguish minutes-based captain fallback
+from appearance/card-based substitution eligibility. They describe goalkeeper
+substitution separately and require priority-order outfield substitutions
+that preserve legal formation. The synthetic oracle records both appearance
+and card flags to avoid inferring participation from minutes alone. Official
+published explanations do not specify a complete multi-absence tie-break
+algorithm; test against historical results before treating the synthetic
+selection procedure as exact FPL parity.
+
+Additional verifier fixtures cover keeper absence, vice fallback, both
+captains missing, zero-minute card and multiple absences. They are separated
+from visible observations. The tests enumerate 196,608 availability/bench
+order states, checking formation, identity, keeper eligibility and retaining
+participating starters. None are historical results.
+
 ## Next phases
 
-1. Validate official season rules and add autosubs, vice fallback, Wildcard,
-   Free Hit, chip windows, event-derived points, double/blank fixtures.
+1. Validate official season rules beyond this slice, including Wildcard,
+   Free Hit, chip windows, event-derived points, double/blank fixtures and
+   historical multi-absence substitution parity.
 2. Append-only time-stamped real evidence stores and separate verifier-only
    ingest with coverage manifests, identity joins and deduplication.
 3. Baseline historical chronological replay (hold, captain, legal one transfer),
