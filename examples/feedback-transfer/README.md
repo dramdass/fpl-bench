@@ -83,7 +83,7 @@ round-robin fixtures; Git blob hashes and SHA-256 receipts are in the report.
 The optional local directory contains 1,320 partial candidate decision ATIF v1.8
 traces (four per test fixture), plus 1,320 independent verifier receipts linked
 by SHA-256. The candidate sees no target score. Local sensitive-style file modes
-are 0700/0600. CI validates all traces against ATIF-evals v0.1.7 offline;
+are 0700/0600. CI validates all traces against ATIF-evals v0.1.10 offline;
 only aggregate counts and manifest digests are tracked, not match rows.
 
 ## Post-study example: validation promotion gate

@@ -6,22 +6,37 @@ No real match records, candidate choices or outcomes are printed.
 import argparse
 import copy
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
 import sys
 
+os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "True")
+
 from atif_evals.receipts import (
     DIGEST, SCHEMA, MAX_TRACES, MAX_TRACE_BYTES, MAX_RECEIPT_BYTES,
     raw_digest, strict_json, read_bounded, open_directory, candidate_names, is_digest, require, ReceiptError,
 )
-from evaluate import canonical_digest, independent_reward
+
+def _load_local_evaluate():
+    path = Path(__file__).resolve().with_name("evaluate.py")
+    spec = importlib.util.spec_from_file_location("_defence_choice_evaluate", path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"cannot load {path}")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+_evaluate = _load_local_evaluate()
+canonical_digest = _evaluate.canonical_digest
+independent_reward = _evaluate.independent_reward
 
 MAX_INPUT_BYTES=64*1024*1024
 
 def private_write(path, doc):
     raw=(json.dumps(doc,indent=2,sort_keys=True,allow_nan=False)+"\n").encode()
-    fd=os.open(path,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600)
+    fd=os.open(path,os.O_CREAT|os.O_EXCL|os.O_WRONLY|os.O_NOFOLLOW,0o600)
     with os.fdopen(fd,"wb") as f:f.write(raw)
     return hashlib.sha256(raw).hexdigest()
 

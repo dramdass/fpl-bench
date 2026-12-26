@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 from .replay import read, digest, parse_visible, action_from
 from .environment import apply, require
-from .verifier import evaluate_receipt
+from .verifier import evaluate_receipt, validate_candidate_row
 
 def asset(root, name):
     require(isinstance(name,str) and name and Path(name).name==name and name not in (".",".."),"asset must be basename")
@@ -66,10 +66,10 @@ def validate_submission(submitted,m,eligible,rejected):
             and submitted["eligible"]==sorted(eligible) and submitted["rejected"]==rejected,"submission manifest mismatch")
     require(isinstance(submitted["policies"],dict) and 1<=len(submitted["policies"])<=32,"submission policy set required")
     for name,actions in submitted["policies"].items():
-        require(isinstance(name,str) and name and isinstance(actions,dict) and set(actions)<=set(eligible),"unknown observation or invalid policy")
-        for receipt in actions.values():
-            require(isinstance(receipt,dict) and type(receipt.get("legal")) is bool and
-                    set(receipt)==({"legal","action","hit","next_state"} if receipt["legal"] else {"legal","action","reason"}),"invalid action receipt")
+        require(isinstance(name,str) and 0<len(name)<=100 and isinstance(actions,dict) and set(actions)<=set(eligible),"unknown observation or invalid policy")
+        for key,receipt in actions.items():
+            _,rules,state,players=eligible[key]
+            validate_candidate_row(rules,state,players,receipt)
 
 def traces(manifest, submission_path):
     m,eligible,rejected=load_inputs(manifest)
@@ -78,7 +78,7 @@ def traces(manifest, submission_path):
     for key,receipt in receipts(submitted,eligible):
         r=digest(receipt)
         yield {"schema_version":"ATIF-v1.8","trajectory_id":"synthetic-suite-"+r[:24],
-               "agent":{"name":"fpl-policy-receipt","version":"0.1.2"},
+               "agent":{"name":"fpl-policy-receipt","version":"0.1.3"},
                "extra":{"synthetic":True,"visible_sha256":key,"receipt_sha256":r,"submission_sha256":digest(submitted),
                         "partial_capture":True,"capture_kind":"decision-candidate-only"},
                "steps":[{"step_id":1,"source":"user","message":"Submit one policy action per predeadline observation."},

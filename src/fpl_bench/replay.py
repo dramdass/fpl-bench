@@ -14,7 +14,7 @@ MAX_JSON_BYTES = 2 * 1024 * 1024
 def read(path):
     return read_with_sha256(path)[0]
 
-def read_with_sha256(path):
+def load_json_bytes(data):
     def unique(pairs):
         d={}
         for k,v in pairs:
@@ -25,14 +25,8 @@ def read_with_sha256(path):
         v=float(s)
         require(math.isfinite(v),"nonfinite JSON")
         return v
-    # Read a bounded regular file exactly once. O_NOFOLLOW closes final
-    # component symlink swaps on supported POSIX filesystems.
+    require(len(data)<=MAX_JSON_BYTES,"JSON exceeds byte limit")
     try:
-        fd=os.open(path,os.O_RDONLY|getattr(os,"O_NOFOLLOW",0)|getattr(os,"O_NONBLOCK",0))
-        with os.fdopen(fd,"rb") as f:
-            require(stat.S_ISREG(os.fstat(f.fileno()).st_mode),"expected regular JSON file")
-            data=f.read(MAX_JSON_BYTES+1)
-        require(len(data)<=MAX_JSON_BYTES,"JSON exceeds byte limit")
         result=json.loads(data,object_pairs_hook=unique,parse_float=finite,parse_constant=lambda x: (_ for _ in ()).throw(ValueError("nonfinite JSON")))
         stack=[(result,0)];nodes=0
         while stack:
@@ -40,8 +34,24 @@ def read_with_sha256(path):
             require(depth<=64 and nodes<=100000,"JSON exceeds nesting/node limit")
             if isinstance(x,dict):stack.extend((v,depth+1) for v in x.values())
             elif isinstance(x,list):stack.extend((v,depth+1) for v in x)
-        return result,sha256(data).hexdigest()
-    except (OSError,UnicodeError,RecursionError) as e:
+        return result
+    except (UnicodeError,RecursionError) as e:
+        raise ValueError("unreadable, non-regular or deeply nested JSON") from e
+
+def read_with_sha256(path):
+    # Read a bounded regular file exactly once. O_NOFOLLOW closes final
+    # component symlink swaps on supported POSIX filesystems.
+    try:
+        fd=os.open(path,os.O_RDONLY|getattr(os,"O_NOFOLLOW",0)|getattr(os,"O_NONBLOCK",0))
+        try:
+            require(stat.S_ISREG(os.fstat(fd).st_mode),"expected regular JSON file")
+        except BaseException:
+            os.close(fd)
+            raise
+        with os.fdopen(fd,"rb") as f:
+            data=f.read(MAX_JSON_BYTES+1)
+        return load_json_bytes(data),sha256(data).hexdigest()
+    except OSError as e:
         raise ValueError("unreadable, non-regular or deeply nested JSON") from e
 
 def digest(value):

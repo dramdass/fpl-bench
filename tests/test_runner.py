@@ -70,3 +70,68 @@ print(json.dumps({"schema":"fpl-policies/v1","policies":{"candidate":{}}}))'''
         self.assertEqual(r["status"],"timeout")
         self.assertEqual(result["coverage"],{"scored":0,"illegal":0,"missing_action":11})
         self.assertIsNone(result["mean_net_scored"])
+
+    def test_child_cwd_isolated_from_harness_io(self):
+        code='''import sys,json,os
+from pathlib import Path
+json.load(sys.stdin)
+for name in ("stdout","stderr","input"):
+    assert not Path(name).exists(), f"harness file {name} exposed in cwd"
+    Path(name).write_text("child-scratch")
+assert os.path.realpath(os.getcwd())==os.path.realpath(os.environ["HOME"])
+assert os.path.realpath(os.getcwd())==os.path.realpath(os.environ["TMPDIR"])
+print(json.dumps({"schema":"fpl-policies/v1","policies":{"candidate":{}}}))'''
+        p,r=self.run_code(code)
+        self.assertEqual(r["status"],"completed")
+        self.assertEqual(p["policies"]["candidate"],{})
+
+    def test_exact_max_json_bytes_allowed_and_over_by_one_or_sigxfsz_classified(self):
+        # Exact MAX_JSON_BYTES valid JSON should succeed (no off-by-one rejection).
+        exact_code=f'''import sys,json
+json.load(sys.stdin)
+base=json.dumps({{"schema":"fpl-policies/v1","policies":{{"candidate":{{}}}}}})
+sys.stdout.write(base+" "*(({MAX_JSON_BYTES})-len(base)))'''
+        p,r=self.run_code(exact_code,timeout=5)
+        self.assertEqual(r["status"],"completed")
+        self.assertEqual(p["policies"]["candidate"],{})
+        # MAX_JSON_BYTES + 1 bytes on stdout -> output_limit.
+        over_code=f'''import sys,json
+json.load(sys.stdin)
+base=json.dumps({{"schema":"fpl-policies/v1","policies":{{"candidate":{{}}}}}})
+sys.stdout.write(base+" "*(({MAX_JSON_BYTES}+1)-len(base)))'''
+        _,r=self.run_code(over_code,timeout=5)
+        self.assertEqual(r["status"],"output_limit")
+        # MAX_JSON_BYTES + 1 bytes on stderr -> output_limit even when stdout is valid.
+        err_code=f'''import sys,json
+json.load(sys.stdin)
+sys.stderr.write("e"*({MAX_JSON_BYTES}+1))
+sys.stderr.flush()
+print(json.dumps({{"schema":"fpl-policies/v1","policies":{{"candidate":{{}}}}}}))'''
+        _,r=self.run_code(err_code,timeout=5)
+        self.assertEqual(r["status"],"output_limit")
+        # Direct SIGXFSZ termination classified as output_limit (not nonzero_exit).
+        sig_code='import os,signal;signal.signal(signal.SIGXFSZ,signal.SIG_DFL);os.kill(os.getpid(),signal.SIGXFSZ)'
+        _,r=self.run_code(sig_code,timeout=2)
+        self.assertEqual(r["status"],"output_limit")
+
+    def test_lower_parent_rlimit_fsize_does_not_fail_launch(self):
+        import subprocess
+        # Run run_policy in a subprocess with a lower RLIMIT_FSIZE hard cap (128 KiB > input size, < MAX_JSON_BYTES).
+        harness=f'''import json,resource,sys
+resource.setrlimit(resource.RLIMIT_FSIZE,(131072,131072))
+from fpl_bench.runner import run_policy
+_,r=run_policy({str(V)!r},"candidate",[sys.executable,"-c","import sys,json;json.load(sys.stdin);print(json.dumps({{\\"schema\\":\\"fpl-policies/v1\\",\\"policies\\":{{\\"candidate\\":{{}}}}}}))"],5,trusted_local=True)
+print(json.dumps(r))'''
+        env={**os.environ,"PYTHONPATH":str(Path(__file__).resolve().parents[1]/"src")}
+        proc=subprocess.run([sys.executable,"-c",harness],capture_output=True,text=True,env=env,check=True)
+        report=json.loads(proc.stdout)
+        self.assertEqual(report["status"],"completed")
+
+    def test_subprocess_error_classified_as_launch_failed(self):
+        import subprocess
+        from unittest.mock import patch
+        _,r=run_policy(V,"candidate",["/nonexistent/fpl-policy-binary"],1,trusted_local=True)
+        self.assertEqual(r["status"],"launch_failed")
+        with patch("fpl_bench.runner.subprocess.Popen",side_effect=subprocess.SubprocessError("preexec failed")):
+            _,r=self.run_code("pass")
+        self.assertEqual(r["status"],"launch_failed")

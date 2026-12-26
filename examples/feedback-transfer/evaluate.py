@@ -46,8 +46,7 @@ def normalize_short_scores(doc, text_raw):
     return count
 
 def load(path, role, text_path=None):
-    raw = Path(path).read_bytes()
-    base.require(len(raw) < 2*1024*1024, "oversized source")
+    raw = base.read_bounded(path)
     blob = sha1(b"blob " + str(len(raw)).encode() + b"\0" + raw).hexdigest()
     season, expected = SOURCES[role]
     base.require(blob == expected, "source differs from preregistered git blob")
@@ -55,7 +54,7 @@ def load(path, role, text_path=None):
     short_scores=0
     if role=="test":
         base.require(text_path is not None,"upstream score corroboration required")
-        short_scores=normalize_short_scores(doc,Path(text_path).read_bytes())
+        short_scores=normalize_short_scores(doc,base.read_bounded(text_path))
     matches = base.parse(doc)
     teams = {t for _,_,h,a,_,_ in matches for t in (h,a)}
     base.require(len(matches)==380 and len(teams)==20, "incomplete season")
@@ -139,6 +138,7 @@ def main():
     p.add_argument("--local-trace-dir");p.add_argument("--trace-evidence")
     a=p.parse_args()
     base.require(bool(a.local_trace_dir)==bool(a.trace_evidence),"trace and evidence must be paired")
+    base.check_new_outputs(a.out,a.local_trace_dir,a.trace_evidence,trace_dir=a.local_trace_dir)
     datasets={role:load(getattr(a,role),role,a.test_text) for role in SOURCES}
     rows={role:observations(m) for role,(m,_) in datasets.items()}
     rules={"verified-feedback":fit(rows["train"]),"misaligned-feedback":fit(rows["train"],True)}

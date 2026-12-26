@@ -179,3 +179,111 @@ class SeasonBoundaryTests(unittest.TestCase):
             both=evaluate(V,p/"c.json",ROOT/"fixtures/verifier/both-captains-miss.json")["results"]
             self.assertIsNone(both["tc"]["captain"])
             self.assertEqual(both["tc"]["captain_extra"],0)
+
+
+class HardeningValidationTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.dir=Path(self.tmp.name)
+
+    def write(self,name,value):
+        p=self.dir/name;p.write_text(json.dumps(value));return p
+
+    def test_evaluate_receipt_rejects_malformed_candidates_with_value_error(self):
+        from copy import deepcopy
+        from fpl_bench.verifier import evaluate_receipt, validate_outcome
+        doc=read(V);outcome=read(O);base=offer(V,A)
+        # Empty candidates stays allowed (used by abstaining policies and outcome checks).
+        empty={"schema":"fpl-candidates/v1","visible_sha256":digest(doc),"candidates":{}}
+        self.assertEqual(evaluate_receipt(doc,empty,outcome)["results"],{})
+        self.assertEqual(len(validate_outcome(doc,outcome)),17)
+        bad_outcome=deepcopy(outcome);bad_outcome["resolved_at"]=doc["deadline"]
+        with self.assertRaises(ValueError):validate_outcome(doc,bad_outcome)
+        # Non-dict candidates map
+        for bad_map in (None,[],123,"hold"):
+            c=deepcopy(base);c["candidates"]=bad_map
+            with self.assertRaises(ValueError):evaluate_receipt(doc,c,outcome)
+        # Malformed candidate rows (missing keys, extra keys, non-dict, non-bool legal, bad reason, forged legal/next_state)
+        hold_row=deepcopy(base["candidates"]["hold"])
+        unaff_row=deepcopy(base["candidates"]["unaffordable"])
+        bad_rows=[
+            None,
+            [],
+            {},
+            {"legal":True,"action":hold_row["action"]},
+            {**hold_row,"extra":1},
+            {**hold_row,"legal":1},
+            {**hold_row,"next_state":{**hold_row["next_state"],"bank":999}},
+            {"legal":False,"action":hold_row["action"],"reason":"forged"},
+            {**unaff_row,"extra":1},
+            {"legal":False,"action":unaff_row["action"]},
+            {"legal":False,"action":unaff_row["action"],"reason":""},
+            {"legal":False,"action":unaff_row["action"],"reason":123},
+            {"legal":True,"action":unaff_row["action"],"hit":0,"next_state":hold_row["next_state"]},
+        ]
+        for row in bad_rows:
+            c=deepcopy(base);c["candidates"]={"hold":row}
+            with self.assertRaises(ValueError):evaluate_receipt(doc,c,outcome)
+
+    def test_cli_trace_validates_visible_and_recomputes_transitions(self):
+        import subprocess,sys
+        from copy import deepcopy
+        from fpl_bench.cli import build_trace
+        good_c=self.write("good-candidates.json",offer(V,A))
+        trace=build_trace(V,good_c)
+        self.assertEqual(trace["schema_version"],"ATIF-v1.8")
+        # Future-dated visible with matching visible_sha256 must be rejected.
+        bad_v=read(V);bad_v["evidence"][0]["observed_at"]="2027-01-03T00:00:00+00:00"
+        bad_v_path=self.write("bad-visible.json",bad_v)
+        forged_for_bad_v=self.write("forged-bad-v.json",{"schema":"fpl-candidates/v1","visible_sha256":digest(bad_v),"candidates":offer(V,A)["candidates"]})
+        with self.assertRaises(ValueError):build_trace(bad_v_path,forged_for_bad_v)
+        # Arbitrary JSON merely sharing visible_sha256 must be rejected.
+        arbitrary=self.write("arbitrary.json",{"visible_sha256":digest(read(V)),"anything":True})
+        with self.assertRaises(ValueError):build_trace(V,arbitrary)
+        # Empty candidates map must be rejected by trace.
+        empty=self.write("empty.json",{"schema":"fpl-candidates/v1","visible_sha256":digest(read(V)),"candidates":{}})
+        with self.assertRaises(ValueError):build_trace(V,empty)
+        # Forged hit / next_state / legal must be rejected and CLI writes no output.
+        for mutate in (
+            lambda c:c["candidates"]["hold"].update(hit=9),
+            lambda c:c["candidates"]["hold"]["next_state"].update(bank=999),
+            lambda c:c["candidates"].update(hold={"legal":False,"action":c["candidates"]["hold"]["action"],"reason":"fake"}),
+        ):
+            forged=deepcopy(offer(V,A));mutate(forged)
+            p=self.write("forged.json",forged)
+            with self.assertRaises(ValueError):build_trace(V,p)
+            out=self.dir/"should-not-exist.json"
+            proc=subprocess.run([sys.executable,"-m","fpl_bench","trace",str(V),str(p),str(out)],capture_output=True,text=True)
+            self.assertNotEqual(proc.returncode,0)
+            self.assertFalse(out.exists())
+
+    def test_cli_asof_select_and_run_policy_precheck_outputs(self):
+        import subprocess,sys
+        asof_manifest=ROOT/"fixtures/asof/manifest.json"
+        existing_receipt=self.dir/"existing-receipt.json";existing_receipt.write_text("{}\n")
+        vis_out=self.dir/"vis-out.json"
+        proc=subprocess.run([sys.executable,"-m","fpl_bench","asof-select",str(asof_manifest),str(existing_receipt),"--synthetic-visible-out",str(vis_out)],capture_output=True,text=True)
+        self.assertNotEqual(proc.returncode,0)
+        self.assertFalse(vis_out.exists())
+        # Same path for receipt and visible out must fail and write nothing.
+        same=self.dir/"same.json"
+        proc=subprocess.run([sys.executable,"-m","fpl_bench","asof-select",str(asof_manifest),str(same),"--synthetic-visible-out",str(same)],capture_output=True,text=True)
+        self.assertNotEqual(proc.returncode,0)
+        self.assertFalse(same.exists())
+        # run-policy with existing report_out must fail before writing policy_out or executing child.
+        suite_manifest=ROOT/"fixtures/suite/visible/manifest.json"
+        existing_report=self.dir/"existing-report.json";existing_report.write_text("{}\n")
+        policy_out=self.dir/"policy-out.json"
+        marker=self.dir/"child-ran"
+        code=f"from pathlib import Path;Path({str(marker)!r}).write_text('ran')"
+        proc=subprocess.run([sys.executable,"-m","fpl_bench","run-policy","--trusted-local","--timeout","2",str(suite_manifest),"cand",str(policy_out),str(existing_report),"--",sys.executable,"-c",code],capture_output=True,text=True)
+        self.assertNotEqual(proc.returncode,0)
+        self.assertFalse(policy_out.exists())
+        self.assertFalse(marker.exists())
+        # Same path for policy_out and report_out must fail and write nothing.
+        same_rp=self.dir/"same-rp.json"
+        proc=subprocess.run([sys.executable,"-m","fpl_bench","run-policy","--trusted-local","--timeout","2",str(suite_manifest),"cand",str(same_rp),str(same_rp),"--",sys.executable,"-c",code],capture_output=True,text=True)
+        self.assertNotEqual(proc.returncode,0)
+        self.assertFalse(same_rp.exists())
+        self.assertFalse(marker.exists())

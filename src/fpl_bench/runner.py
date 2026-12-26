@@ -7,7 +7,7 @@ import signal
 import subprocess
 import tempfile
 import time
-from .replay import digest, read, require, MAX_JSON_BYTES
+from .replay import digest, load_json_bytes, require, MAX_JSON_BYTES
 from .suite import visible_bundle
 
 def run_policy(manifest, name, command, timeout, *, trusted_local=False):
@@ -23,35 +23,47 @@ def run_policy(manifest, name, command, timeout, *, trusted_local=False):
     status="failed";start=time.monotonic()
     with tempfile.TemporaryDirectory(prefix="fpl-policy-") as directory:
         root=Path(directory)
+        work=root/"work";work.mkdir(mode=0o700)
+        work_dir=str(work)
         out=root/"stdout";err=root/"stderr";inp=root/"input"
         inp.write_bytes(payload)
         def limits():
-            resource.setrlimit(resource.RLIMIT_FSIZE,(MAX_JSON_BYTES,MAX_JSON_BYTES))
+            _,cur_hard=resource.getrlimit(resource.RLIMIT_FSIZE)
+            target=MAX_JSON_BYTES+1
+            limit=target if cur_hard==resource.RLIM_INFINITY else min(target,cur_hard)
+            resource.setrlimit(resource.RLIMIT_FSIZE,(limit,limit))
         # No inherited auth/API variables or oracle path. This does not
         # prevent filesystem/network access by hostile code.
-        env={"PATH":"/usr/bin:/bin","HOME":directory,"TMPDIR":directory,"LANG":"C.UTF-8","PYTHONNOUSERSITE":"1"}
+        env={"PATH":"/usr/bin:/bin","HOME":work_dir,"TMPDIR":work_dir,"LANG":"C.UTF-8","PYTHONNOUSERSITE":"1"}
         try:
-            with inp.open("rb") as i,out.open("wb") as o,err.open("wb") as e:
-                process=subprocess.Popen(command,cwd=directory,env=env,stdin=i,stdout=o,stderr=e,start_new_session=True,preexec_fn=limits)
+            with inp.open("rb") as i,out.open("w+b") as o,err.open("wb") as e:
+                process=subprocess.Popen(command,cwd=work_dir,env=env,stdin=i,stdout=o,stderr=e,start_new_session=True,preexec_fn=limits)
+                timed_out=False
                 try:
                     process.wait(timeout=timeout)
-                    if out.stat().st_size>=MAX_JSON_BYTES or err.stat().st_size>=MAX_JSON_BYTES:status="output_limit"
-                    elif process.returncode!=0:status="nonzero_exit"
-                    else:
-                        try:
-                            candidate=read(out)
-                            require(isinstance(candidate,dict) and set(candidate)=={"schema","policies"} and candidate["schema"]=="fpl-policies/v1" and isinstance(candidate["policies"],dict) and set(candidate["policies"])=={name},"expected exactly one named policy")
-                            actions=candidate["policies"][name]
-                            require(isinstance(actions,dict) and set(actions)<=set(bundle["observations"]),"unknown observation")
-                            result=candidate;status="completed"
-                        except ValueError:status="invalid_output"
-                except subprocess.TimeoutExpired:status="timeout"
+                except subprocess.TimeoutExpired:
+                    timed_out=True
                 finally:
                     # Stop remaining children in the original process group.
                     try:os.killpg(process.pid,signal.SIGKILL)
-                    except ProcessLookupError:pass
+                    except (ProcessLookupError,PermissionError):pass
                     process.wait()
-        except OSError:status="launch_failed"
+                if timed_out:status="timeout"
+                elif (os.fstat(o.fileno()).st_size>MAX_JSON_BYTES
+                      or os.fstat(e.fileno()).st_size>MAX_JSON_BYTES
+                      or process.returncode==-signal.SIGXFSZ):
+                    status="output_limit"
+                elif process.returncode!=0:status="nonzero_exit"
+                else:
+                    try:
+                        o.seek(0)
+                        candidate=load_json_bytes(o.read(MAX_JSON_BYTES+1))
+                        require(isinstance(candidate,dict) and set(candidate)=={"schema","policies"} and candidate["schema"]=="fpl-policies/v1" and isinstance(candidate["policies"],dict) and set(candidate["policies"])=={name},"expected exactly one named policy")
+                        actions=candidate["policies"][name]
+                        require(isinstance(actions,dict) and set(actions)<=set(bundle["observations"]),"unknown observation")
+                        result=candidate;status="completed"
+                    except ValueError:status="invalid_output"
+        except (OSError,subprocess.SubprocessError):status="launch_failed"
     report={"schema":"fpl-policy-run/v1","policy":name,"status":status,"input_sha256":digest(bundle),"policy_sha256":digest(result),
             "eligible_observations":len(bundle["observations"]),"submitted_actions":len(result["policies"][name]),
             "missing_actions":len(bundle["observations"])-len(result["policies"][name]),"max_output_bytes":MAX_JSON_BYTES,

@@ -31,12 +31,42 @@ def select_lineup(action, players, rules, scores):
                     return tuple(candidate)
     raise ValueError("no legal lineup")
 
-def evaluate(visible, candidates, oracle):
-    return evaluate_receipt(visible,read(candidates),read(oracle))
+def validate_candidate_row(rules, state, players, row):
+    require(
+        isinstance(row,dict)
+        and type(row.get("legal")) is bool
+        and set(row)==({"legal","action","hit","next_state"} if row["legal"] else {"legal","action","reason"}),
+        "invalid candidate row",
+    )
+    try:
+        tr=apply(rules,state,players,action_from(row["action"]))
+    except ValueError as e:
+        require(row["legal"] is False,"candidate legality mismatch")
+        require(isinstance(row["reason"],str) and bool(row["reason"]),"invalid candidate reason")
+        return None,str(e)
+    require(row["legal"] is True,"candidate legality mismatch")
+    try:
+        state_match=isinstance(row["next_state"],dict) and digest(row["next_state"])==digest(asdict(tr.state))
+    except (TypeError,ValueError):
+        state_match=False
+    require(type(row["hit"]) is int and row["hit"]==tr.hit and state_match,"candidate transition mismatch")
+    return tr,None
 
-def evaluate_receipt(visible, chosen, outcome):
-    doc,rules,state,players=parse_visible(visible) if isinstance(visible,dict) else load_visible(visible)
+def _validate_candidates_header(doc, chosen, *, allow_empty=True):
     require(isinstance(chosen,dict) and set(chosen)=={"schema","visible_sha256","candidates"} and chosen["schema"]=="fpl-candidates/v1" and chosen["visible_sha256"]==digest(doc),"candidate ancestry mismatch")
+    candidates=chosen["candidates"]
+    require(isinstance(candidates,dict) and (allow_empty or bool(candidates)),"invalid candidate map")
+    require(all(isinstance(name,str) and bool(name) for name in candidates),"invalid candidate name")
+    return candidates
+
+def validate_candidates(visible, chosen, *, allow_empty=False):
+    doc,rules,state,players=parse_visible(visible) if isinstance(visible,dict) else load_visible(visible)
+    candidates=_validate_candidates_header(doc,chosen,allow_empty=allow_empty)
+    for _,row in sorted(candidates.items()):
+        validate_candidate_row(rules,state,players,row)
+    return doc,chosen
+
+def _validate_outcome_for(doc, players, outcome):
     require(isinstance(outcome,dict) and set(outcome)=={"schema","synthetic","visible_sha256","resolved_at","scores"} and outcome["schema"]=="fpl-outcome/v1" and outcome["synthetic"] is True and outcome["visible_sha256"]==digest(doc),"oracle ancestry mismatch")
     require(time(outcome["resolved_at"])>time(doc["deadline"]),"outcome not postdeadline")
     scores={}
@@ -45,15 +75,25 @@ def evaluate_receipt(visible, chosen, outcome):
         require(isinstance(r,dict) and set(r)=={"id","points","minutes","appeared","carded"} and isinstance(r["id"],str) and r["id"] not in scores and r["id"] in players and type(r["points"]) is int and type(r["minutes"]) is int and r["minutes"]>=0 and type(r["appeared"]) is bool and type(r["carded"]) is bool and (r["minutes"]==0 or r["appeared"]) and (r["points"]==0 or participated(r)),"invalid/duplicate outcome")
         scores[r["id"]]=r
     require(set(scores)==set(players),"incomplete outcome coverage")
+    return scores
+
+def validate_outcome(visible, outcome):
+    doc,_,_,players=parse_visible(visible) if isinstance(visible,dict) else load_visible(visible)
+    return _validate_outcome_for(doc,players,outcome)
+
+def evaluate(visible, candidates, oracle):
+    return evaluate_receipt(visible,read(candidates),read(oracle))
+
+def evaluate_receipt(visible, chosen, outcome):
+    doc,rules,state,players=parse_visible(visible) if isinstance(visible,dict) else load_visible(visible)
+    candidates=_validate_candidates_header(doc,chosen,allow_empty=True)
+    scores=_validate_outcome_for(doc,players,outcome)
     reports={}
-    for name,row in sorted(chosen["candidates"].items()):
-        try:
-            tr=apply(rules,state,players,action_from(row["action"]))
-        except ValueError as e:
-            require(row["legal"] is False,"candidate legality mismatch")
-            reports[name]={"legal":False,"reason":str(e)}
+    for name,row in sorted(candidates.items()):
+        tr,reason=validate_candidate_row(rules,state,players,row)
+        if tr is None:
+            reports[name]={"legal":False,"reason":reason}
             continue
-        require(row["legal"] is True and type(row["hit"]) is int and row["hit"]==tr.hit and digest(row["next_state"])==digest(asdict(tr.state)),"candidate transition mismatch")
         a=tr.action
         active=a.starters+a.bench if a.chip=="BB" else select_lineup(a,players,rules,scores)
         base=sum(scores[p]["points"] for p in active)

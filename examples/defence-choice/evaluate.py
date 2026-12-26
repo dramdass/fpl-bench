@@ -7,8 +7,10 @@ the target fixture (home/away identity) is supplied retrospectively.
 from collections import defaultdict
 from datetime import date
 from hashlib import sha256
-import argparse,json,random,statistics,re,os
+import argparse,json,random,statistics,re,os,stat
 from pathlib import Path
+
+MAX_BYTES=2*1024*1024
 
 CUTOFF=date(2025,3,1) # chronological final-season evaluation split
 MIN_PREVIOUS=5
@@ -23,6 +25,35 @@ SOURCE_SHA256="c3d18f552d83382cd4b6b21127adbbfe38e7f8618ddc979fb5404f2df07d0a75"
 
 def require(ok,message):
     if not ok:raise ValueError(message)
+
+def read_bounded(path,limit=MAX_BYTES):
+    try:
+        fd=os.open(path,os.O_RDONLY|getattr(os,"O_NOFOLLOW",0)|getattr(os,"O_NONBLOCK",0))
+        try:
+            require(stat.S_ISREG(os.fstat(fd).st_mode),"expected regular input file")
+        except BaseException:
+            os.close(fd)
+            raise
+        with os.fdopen(fd,"rb") as f:
+            raw=f.read(limit+1)
+    except OSError as e:
+        raise ValueError("unreadable or non-regular input file") from e
+    require(len(raw)<=limit,"input exceeds size limit")
+    return raw
+
+def check_new_outputs(*paths,trace_dir=None):
+    seen=set()
+    trace_root=Path(trace_dir).resolve() if trace_dir is not None else None
+    for raw_path in paths:
+        if raw_path is None:continue
+        p=Path(raw_path)
+        if p.exists() or p.is_symlink():
+            raise FileExistsError(f"output already exists: {p}")
+        resolved=p.resolve()
+        require(resolved not in seen,"duplicate output path")
+        if trace_root is not None and raw_path!=trace_dir:
+            require(not resolved.is_relative_to(trace_root),"output path inside trace directory")
+        seen.add(resolved)
 
 def parse(doc):
     require(isinstance(doc,dict) and isinstance(doc.get("matches"),list),"expected match list")
@@ -141,12 +172,12 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("data");p.add_argument("--sha256",required=True);p.add_argument("--out",required=True)
     p.add_argument("--local-trace-dir");p.add_argument("--trace-evidence")
-    a=p.parse_args();raw=Path(a.data).read_bytes()
-    require(len(raw)<=2*1024*1024,"input exceeds size limit")
+    a=p.parse_args();raw=read_bounded(a.data)
     require(a.sha256==SOURCE_SHA256 and sha256(raw).hexdigest()==SOURCE_SHA256,"input bytes differ from pinned source digest")
     matches=parse(json.loads(raw))
     require(len(matches)==380 and len({t for _,_,h,a,_,_ in matches for t in (h,a)})==20,"unexpected season coverage")
     require(bool(a.local_trace_dir)==bool(a.trace_evidence),"trace directory and summary must be supplied together")
+    check_new_outputs(a.out,a.local_trace_dir,a.trace_evidence,trace_dir=a.local_trace_dir)
     records=[] if a.local_trace_dir else None
     result=evaluate(matches,local_records=records)
     if records is not None:

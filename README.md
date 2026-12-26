@@ -145,7 +145,7 @@ time; real ingest needs trusted timestamps and append-only capture.
 
 The ATIF-v1.8 trace is explicitly marked partial (candidate decisions only).
 No outcome is embedded and no ATIF-v2 schema is claimed. Validate with the
-public pinned ATIF-evals v0.1.6. The independent replay report is separate;
+public pinned ATIF-evals v0.1.10. The independent replay report is separate;
 do not substitute the decision trace for ground truth.
 
 ## Implemented rules and limitations
@@ -300,10 +300,11 @@ then isolated candidate execution and prospective policy learning.
 ### Gym, benchmark, agent
 
 The benchmark owns independent scoring and immutable factual outcome labels.
-A future FPL Gym would expose a reset/step interaction contract
-(observation, action, transition, reward, termination), allowing decision
-transformers, RL, classical search and LLM policies to share the same
-environment. The present single-gameweek contextual task comes first.
+The separate [FPL Gym](https://github.com/dramdass/fpl-gym) exposes a reset/step
+interaction contract (observation, action, transition, reward, termination) over
+pinned FPL Bench, allowing decision transformers, RL, classical search and LLM
+policies to share the same environment. The present single-gameweek contextual
+task comes first.
 A sequential season gym needs historical state-transition parity, including
 chip and price rules, and an isolated agent boundary. Hypothetical simulator
 rollouts may guide search but never substitute for independent outcome labels.

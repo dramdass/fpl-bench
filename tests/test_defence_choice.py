@@ -55,3 +55,39 @@ class DefenceProxyTests(unittest.TestCase):
             self.assertEqual({proxy.canonical_digest(t) for t in traces},{o["trace_sha256"] for o in outcomes})
             self.assertTrue(all("target_goals" not in json.dumps(t) and "proxy_reward" not in json.dumps(t) for t in traces))
             self.assertTrue(all(o["target_goals"]==[3,0] for o in outcomes))
+
+    def test_bounded_reader_rejects_symlink_dir_and_oversized(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            real=root/"real.json";real.write_text("{}")
+            link=root/"link.json";link.symlink_to(real)
+            with self.assertRaises(ValueError):proxy.read_bounded(link)
+            with self.assertRaises(ValueError):proxy.read_bounded(root)
+            big=root/"big.json";big.write_bytes(b"x"*(proxy.MAX_BYTES+1))
+            with self.assertRaisesRegex(ValueError,"size limit"):proxy.read_bounded(big)
+
+    def test_precheck_outputs_blocks_trace_side_effects(self):
+        import sys,tempfile
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            data=root/"matches.json";data.write_text('{"matches":[]}')
+            out=root/"report.json";out.write_text("existing")
+            trace_dir=root/"traces"
+            evidence=root/"evidence.json"
+            with self.assertRaises(FileExistsError):
+                proxy.check_new_outputs(out,trace_dir,evidence,trace_dir=trace_dir)
+            with self.assertRaises(ValueError):
+                proxy.check_new_outputs(root/"same.json",None,root/"same.json")
+            with self.assertRaises(ValueError):
+                proxy.check_new_outputs(trace_dir/"inside.json",trace_dir,evidence,trace_dir=trace_dir)
+            fake_sha=proxy.sha256(data.read_bytes()).hexdigest()
+            fake_matches=[(date(2025,2,1)+timedelta(days=i//10),i//10+1,f"T{i%20}",f"T{(i+1)%20}",1,0) for i in range(380)]
+            with patch.object(proxy,"SOURCE_SHA256",fake_sha), \
+                 patch.object(proxy,"parse",return_value=fake_matches), \
+                 patch.object(proxy,"evaluate",return_value={}), \
+                 patch.object(sys,"argv",["evaluate.py",str(data),"--sha256",fake_sha,"--out",str(out),"--local-trace-dir",str(trace_dir),"--trace-evidence",str(evidence)]):
+                with self.assertRaises(FileExistsError):proxy.main()
+            self.assertFalse(trace_dir.exists())
+            self.assertFalse(evidence.exists())

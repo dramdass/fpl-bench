@@ -17,13 +17,14 @@ class PortableReceiptTests(unittest.TestCase):
         try:
             from atif_evals.receipts import join,open_directory
         except ImportError:
-            self.skipTest("requires ATIF Evals v0.1.9")
+            self.skipTest("requires ATIF Evals v0.1.10")
         spec=importlib.util.spec_from_file_location("receipt_adapter",script)
         adapter=importlib.util.module_from_spec(spec)
-        with patch.object(sys,"path",[str(example),*sys.path]):
-            spec.loader.exec_module(adapter)
-            from evaluate import write_local_evidence,canonical_digest
-        return adapter,write_local_evidence,canonical_digest,join
+        spec.loader.exec_module(adapter)
+        ev_spec=importlib.util.spec_from_file_location("defence_choice_evaluate",example/"evaluate.py")
+        ev=importlib.util.module_from_spec(ev_spec)
+        ev_spec.loader.exec_module(ev)
+        return adapter,ev.write_local_evidence,ev.canonical_digest,join
 
     def fixture(self,root):
         adapter,write,digest,join=self.imports()

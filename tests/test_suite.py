@@ -91,3 +91,25 @@ class SuiteTests(unittest.TestCase):
             return read(path)
         with patch("fpl_bench.suite.read",side_effect=counted):
             self.assertEqual(len(visible_bundle(V)["observations"]),6)
+
+    def test_suite_trace_rejects_forged_transitions(self):
+        from copy import deepcopy
+        import subprocess,sys
+        base=submit(V,P)
+        key=next(iter(base["policies"]["hold"]))
+        bad_key=next(k for k,v in base["policies"]["transfer"].items() if not v["legal"])
+        mutations=[
+            lambda s:s["policies"]["hold"][key].update(hit=4),
+            lambda s:s["policies"]["hold"][key]["next_state"].update(bank=999),
+            lambda s:s["policies"]["hold"].update({key:{"legal":False,"action":s["policies"]["hold"][key]["action"],"reason":"forged"}}),
+            lambda s:s["policies"]["transfer"].update({bad_key:{"legal":True,"action":s["policies"]["transfer"][bad_key]["action"],"hit":0,"next_state":s["policies"]["hold"][bad_key]["next_state"]}}),
+            lambda s:s["policies"]["transfer"][bad_key].update(reason=""),
+        ]
+        for idx,mutate in enumerate(mutations):
+            forged=deepcopy(base);mutate(forged)
+            sub=self.write(f"forged-{idx}.json",forged)
+            with self.assertRaises(ValueError):list(traces(V,sub))
+            out_dir=self.d/f"traces-{idx}"
+            proc=subprocess.run([sys.executable,"-m","fpl_bench","suite-trace",str(V),str(sub),str(out_dir)],capture_output=True,text=True)
+            self.assertNotEqual(proc.returncode,0)
+            self.assertFalse(out_dir.exists())

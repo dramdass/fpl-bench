@@ -36,3 +36,31 @@ class FeedbackTransferTests(TestCase):
                 feedback.load(p,"test")
         with self.assertRaisesRegex(ValueError,"pinned blob"):
             feedback.normalize_short_scores({"matches":[]},b"not pinned")
+
+    def test_load_rejects_symlink_and_oversized_text_and_prechecks_outputs(self):
+        import sys
+        with TemporaryDirectory() as d:
+            root=Path(d)
+            real=root/"real.json";real.write_text('{"matches":[]}')
+            link=root/"link.json";link.symlink_to(real)
+            with self.assertRaises(ValueError):feedback.load(link,"train")
+            big=root/"big.json";big.write_bytes(b"a"*(feedback.base.MAX_BYTES+1))
+            with self.assertRaisesRegex(ValueError,"size limit"):feedback.load(big,"train")
+            # Symlink and oversized text_path rejected even if main test blob matches.
+            fake_raw=b'{"matches":[]}'
+            fake_blob=feedback.sha1(b"blob "+str(len(fake_raw)).encode()+b"\0"+fake_raw).hexdigest()
+            test_json=root/"test.json";test_json.write_bytes(fake_raw)
+            txt_real=root/"txt.txt";txt_real.write_text("hi")
+            txt_link=root/"txt-link.txt";txt_link.symlink_to(txt_real)
+            txt_big=root/"txt-big.txt";txt_big.write_bytes(b"t"*(feedback.base.MAX_BYTES+1))
+            with patch.dict(feedback.SOURCES,{"test":("2025-26",fake_blob)}):
+                with self.assertRaises(ValueError):feedback.load(test_json,"test",txt_link)
+                with self.assertRaisesRegex(ValueError,"size limit"):feedback.load(test_json,"test",txt_big)
+            # Pre-check existing --out prevents trace side effects.
+            out=root/"report.json";out.write_text("existing")
+            trace_dir=root/"local";evidence=root/"evidence.json"
+            argv=["evaluate.py","--train",str(real),"--validation",str(real),"--test",str(real),"--test-text",str(txt_real),"--out",str(out),"--local-trace-dir",str(trace_dir),"--trace-evidence",str(evidence)]
+            with patch.object(sys,"argv",argv):
+                with self.assertRaises(FileExistsError):feedback.main()
+            self.assertFalse(trace_dir.exists())
+            self.assertFalse(evidence.exists())
