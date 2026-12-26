@@ -10,7 +10,9 @@ prospective evaluation.
 `1c0eb665584000d704650d37ec2f2c2d95e41485` before downloading the files.
 The three CC0 [openfootball/football.json](https://github.com/openfootball/football.json)
 seasons are 2022/23 (train), 2023/24 (validation, report only), and 2025/26
-(test). 2024/25 was excluded because it was used in the prior proxy experiment.
+(test). "Untouched" means not previously evaluated by this program; it is a
+public archive that may be known to humans or included in model pretraining.
+2024/25 was excluded because it was used in the prior proxy experiment.
 The archive's actual historic publication times are not verified.
 
 On each matched fixture, all four policies see the last five completed
@@ -41,7 +43,12 @@ descriptive bootstrap):
 
 The only away-choice training bin had away recent clean-sheet count one lower
 than home, with just +3 net labels in 68 cases. That fragile sign generalized
-poorly. This is a concrete example of a failure to transfer, not evidence that
+poorly. Validation also showed the learned rule trailing both fixed baselines
+(304 vs 320 and 308); the preregistered validation was diagnostic, not a
+selection gate. In a future pre-registered study, reject candidate promotion
+unless it improves on a fixed baseline on matched validation support, with
+coverage and a positive minimum improvement specified before scoring. This is
+not a guarantee of held-out performance. This is a concrete example of a failure to transfer, not evidence that
 learning from verified feedback is intrinsically harmful. A future study could
 pre-register a better-specified inductive bias and untouched prospective tests;
 do not tune against this test season or relabel it as held out again.
@@ -68,7 +75,8 @@ diff -u examples/feedback-transfer/trace-evidence.json "$tmp/evidence.json"
 
 The test JSON has 27 short-form scores, independently corroborated against
 full-time scores in the pinned upstream CC0 Football.TXT file before evaluation.
-The input encoding amendment is recorded in the protocol, without changing
+The source data and upstream text are CC0-1.0; see the prior [source rights
+audit](../defence-choice/README.md). The input encoding amendment is recorded in the protocol, without changing
 policy, dataset or outcome definition. All seasons have exactly 380 final
 round-robin fixtures; Git blob hashes and SHA-256 receipts are in the report.
 
