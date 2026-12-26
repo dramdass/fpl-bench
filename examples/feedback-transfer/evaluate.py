@@ -6,6 +6,7 @@ import importlib.util
 import json
 from pathlib import Path
 import random
+import re
 
 spec = importlib.util.spec_from_file_location("defence", Path(__file__).parents[1]/"defence-choice/evaluate.py")
 base = importlib.util.module_from_spec(spec)
@@ -18,18 +19,49 @@ SOURCES = {
 POLICIES = ("home", "prior-rate", "verified-feedback", "misaligned-feedback")
 SEED = 20261225
 
-def load(path, role):
+TEXT_REVISION = "cfb3b0c1c229263591b0cf8d6f95b5d8657d0c8d"
+TEXT_BLOB = "918adf1c0af4f613c73530cb528ab0df72461cfb"
+
+def normalize_short_scores(doc, text_raw):
+    # 27 short scores in the frozen 2025/26 JSON are not documented in
+    # the README. Resolve only against the pinned upstream Football.TXT.
+    blob = sha1(b"blob " + str(len(text_raw)).encode() + b"\0" + text_raw).hexdigest()
+    base.require(blob == TEXT_BLOB, "upstream text differs from pinned blob")
+    def norm(team):
+        return re.sub(r"(^afc | afc$| fc$)", "", team.strip().lower())
+    expected={}
+    for m in re.finditer(r"^\s*\d{1,2}:\d{2}\s+(.*?)\s+(\d+)-(\d+)(?:\s+\(\d+-\d+\))?\s+(.*?)\s*$", text_raw.decode(), re.M):
+        key=norm(m[1]),norm(m[4])
+        base.require(key not in expected,"duplicate upstream pair")
+        expected[key]=[int(m[2]),int(m[3])]
+    base.require(len(expected)==380,"incomplete upstream source")
+    count=0
+    for record in doc["matches"]:
+        if isinstance(record.get("score"),list):
+            key=norm(record["team1"]),norm(record["team2"])
+            base.require(expected.get(key)==record["score"],"short-form score not corroborated")
+            record["score"]={"ft":record["score"]}
+            count+=1
+    base.require(count==27,"unexpected short-form score count")
+    return count
+
+def load(path, role, text_path=None):
     raw = Path(path).read_bytes()
     base.require(len(raw) < 2*1024*1024, "oversized source")
     blob = sha1(b"blob " + str(len(raw)).encode() + b"\0" + raw).hexdigest()
     season, expected = SOURCES[role]
     base.require(blob == expected, "source differs from preregistered git blob")
-    matches = base.parse(json.loads(raw))
+    doc=json.loads(raw)
+    short_scores=0
+    if role=="test":
+        base.require(text_path is not None,"upstream score corroboration required")
+        short_scores=normalize_short_scores(doc,Path(text_path).read_bytes())
+    matches = base.parse(doc)
     teams = {t for _,_,h,a,_,_ in matches for t in (h,a)}
     base.require(len(matches)==380 and len(teams)==20, "incomplete season")
     base.require({(h,a) for _,_,h,a,_,_ in matches} == {(h,a) for h in teams for a in teams if h != a},"incomplete round robin")
     base.require(all(str(day.year) in (season[:4], "20"+season[-2:]) for day,*_ in matches),"wrong season date")
-    return matches, {"season":season,"blob_sha1":blob,"sha256":sha256(raw).hexdigest()}
+    return matches, {"season":season,"blob_sha1":blob,"sha256":sha256(raw).hexdigest(),"corroborated_short_scores":short_scores}
 
 def observations(matches):
     batches=defaultdict(list)
@@ -102,16 +134,17 @@ def evaluate(rows, rules, total, local_records=None):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     for role in SOURCES:p.add_argument("--"+role,required=True)
+    p.add_argument("--test-text",required=True)
     p.add_argument("--out",required=True)
     p.add_argument("--local-trace-dir");p.add_argument("--trace-evidence")
     a=p.parse_args()
     base.require(bool(a.local_trace_dir)==bool(a.trace_evidence),"trace and evidence must be paired")
-    datasets={role:load(getattr(a,role),role) for role in SOURCES}
+    datasets={role:load(getattr(a,role),role,a.test_text) for role in SOURCES}
     rows={role:observations(m) for role,(m,_) in datasets.items()}
     rules={"verified-feedback":fit(rows["train"]),"misaligned-feedback":fit(rows["train"],True)}
     records=[] if a.local_trace_dir else None
     result={"schema":"defence-feedback-transfer/v1","claim":"retrospective verified-label association, team proxy not official FPL or LLM learning",
-        "source_revision":base.SOURCE_REVISION,"sources":{role:meta for role,(_,meta) in datasets.items()},
+        "source_revision":base.SOURCE_REVISION,"test_text_source":{"revision":TEXT_REVISION,"blob_sha1":TEXT_BLOB},"sources":{role:meta for role,(_,meta) in datasets.items()},
         "fitted_rules":rules,"train": {"matched":len(rows["train"]),"total":len(datasets["train"][0]),"excluded":len(datasets["train"][0])-len(rows["train"])},
         "validation":evaluate(rows["validation"],rules,len(datasets["validation"][0])),
         "test":evaluate(rows["test"],rules,len(datasets["test"][0]),records)}

@@ -55,3 +55,15 @@ if learned and prior-rate choose the same actions (no evidence of improvement).
 Persist optional local-only candidate ATIF v1.8 traces and independent
 verifier receipts for all held-out candidates; track only aggregate digests.
 No model/GPU or live FPL account use.
+
+## Source normalization amendment (before any policy scoring)
+
+The frozen test JSON has 353 documented dictionary scores and 27 integer-pair
+short scores; the strict loader rejected it. Do not silently assume the
+short score is full-time. Corroborate those 27 pairs against the corresponding
+upstream CC0 Football.TXT file `2025-26/1-premierleague.txt`, England repo
+revision `cfb3b0c1c229263591b0cf8d6f95b5d8657d0c8d`, blob
+`918adf1c0af4f613c73530cb528ab0df72461cfb`, uniquely joined by normalized
+ordered club pair (strip only FC/AFC prefix/suffix). Require all 27 to match
+the upstream full-time score, otherwise stop. This is an encoding clarification
+only, not a change to season, selection, estimator or scoring protocol.
