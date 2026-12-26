@@ -1,0 +1,22 @@
+# Minimal unprivileged Python 3.13 stdlib image for containerized fpl-bench policies.
+FROM python:3.13-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONNOUSERSITE=1 \
+    PYTHONUNBUFFERED=1 \
+    HOME=/tmp \
+    TMPDIR=/tmp
+
+# Ensure no sudo or setuid/setgid binaries remain and run strictly as uid/gid 65532.
+RUN set -eux; \
+    rm -f /usr/bin/sudo /usr/sbin/sudo; \
+    find / -xdev -perm /6000 -type f -exec chmod a-s {} + 2>/dev/null || true; \
+    groupadd --gid 65532 fplpolicy; \
+    useradd --uid 65532 --gid 65532 --home-dir /tmp --shell /usr/sbin/nologin --no-create-home fplpolicy; \
+    mkdir -p /tmp; \
+    chmod 1777 /tmp
+
+WORKDIR /tmp
+USER 65532:65532
+
+CMD ["python3", "-c", "import json,sys; json.load(sys.stdin); print(json.dumps({'schema':'fpl-policies/v1','policies':{}}))"]

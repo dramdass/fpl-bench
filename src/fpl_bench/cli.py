@@ -97,7 +97,7 @@ def build_trace(visible_path, candidates_path):
     visible,chosen=read(visible_path),read(candidates_path)
     validate_candidates(visible,chosen,allow_empty=False)
     return {"schema_version":"ATIF-v1.8","trajectory_id":"synthetic-"+digest(chosen)[:24],
-            "agent":{"name":"fpl-bench-fixture","version":"0.1.5"},
+            "agent":{"name":"fpl-bench-fixture","version":"0.1.6"},
             "extra":{"synthetic":True,"visible_sha256":digest(visible),"candidate_sha256":digest(chosen),"capture_kind":"decision-candidate-only","partial_capture":True},
             "steps":[{"step_id":1,"source":"user","message":"Compare legal actions from predeadline synthetic evidence."},
                      {"step_id":2,"source":"agent","message":json.dumps(chosen,sort_keys=True,allow_nan=False)}]}
@@ -112,7 +112,7 @@ def main():
     q=sub.add_parser('suite-score');q.add_argument('manifest');q.add_argument('submission');q.add_argument('oracle_manifest');q.add_argument('out')
     q=sub.add_parser('suite-trace');q.add_argument('manifest');q.add_argument('submission');q.add_argument('out')
     q=sub.add_parser('suite-inputs');q.add_argument('manifest');q.add_argument('out')
-    q=sub.add_parser('run-policy');q.add_argument('manifest');q.add_argument('name');q.add_argument('policy_out');q.add_argument('report_out');q.add_argument('--timeout',type=float,default=10);q.add_argument('--trusted-local',action='store_true');q.add_argument('command',nargs=argparse.REMAINDER)
+    q=sub.add_parser('run-policy');q.add_argument('manifest');q.add_argument('name');q.add_argument('policy_out');q.add_argument('report_out');q.add_argument('--timeout',type=float,default=10);q.add_argument('--trusted-local',action='store_true');q.add_argument('--container-image',default=None);q.add_argument('--container-runtime',default=None);q.add_argument('--memory-mb',type=int,default=512);q.add_argument('--cpus',type=float,default=1.0);q.add_argument('--pids-limit',type=int,default=64);q.add_argument('command',nargs=argparse.REMAINDER)
     q=sub.add_parser('asof-select');q.add_argument('manifest');q.add_argument('receipt');q.add_argument('--synthetic-visible-out')
     a=p.parse_args()
     if a.cmd=="offer": result=offer(a.visible,a.actions)
@@ -128,10 +128,30 @@ def main():
         items=([(a.synthetic_visible_out,visible)] if visible is not None else [])+[(a.receipt,receipt)]
         write_all(items);return
     elif a.cmd=='run-policy':
-        from .runner import run_policy
+        if a.trusted_local and a.container_image is not None:
+            raise ValueError("--trusted-local and --container-image are mutually exclusive")
+        if not a.trusted_local and a.container_image is None:
+            raise ValueError("specify either --trusted-local or --container-image")
+        if a.trusted_local and a.container_runtime is not None:
+            raise ValueError("--container-runtime requires --container-image")
         check_outputs([a.policy_out,a.report_out])
         command=a.command[1:] if a.command and a.command[0]=='--' else a.command
-        policy,report=run_policy(a.manifest,a.name,command,a.timeout,trusted_local=a.trusted_local)
+        if a.container_image is not None:
+            from .container_runner import run_policy_container
+            policy,report=run_policy_container(
+                a.manifest,
+                a.name,
+                a.container_image,
+                command,
+                a.timeout,
+                runtime=a.container_runtime or "docker",
+                memory_mb=a.memory_mb,
+                cpus=a.cpus,
+                pids_limit=a.pids_limit,
+            )
+        else:
+            from .runner import run_policy
+            policy,report=run_policy(a.manifest,a.name,command,a.timeout,trusted_local=True)
         write_all([(a.policy_out,policy),(a.report_out,report)])
         return
     elif a.cmd=='suite-inputs':
