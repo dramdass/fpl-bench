@@ -63,3 +63,26 @@ class PromotionTests(TestCase):
         # CLI output matches pinned aggregate-report.json byte-for-byte.
         proc=subprocess.run([sys.executable,str(audit_dir/"audit.py")],capture_output=True,text=True,check=True)
         self.assertEqual(proc.stdout,(audit_dir/"aggregate-report.json").read_text())
+
+    def test_wave3_historical_audit_validates_cases_gameweek_and_rights_cleared(self):
+        import copy,json
+        audit_dir=Path(__file__).resolve().parents[1]/"examples/historical-audit"
+        spec=importlib.util.spec_from_file_location("historical_audit",audit_dir/"audit.py")
+        mod=importlib.util.module_from_spec(spec);spec.loader.exec_module(mod)
+        base_manifest=json.loads((audit_dir/"manifest.json").read_text())
+        for mutate in (
+            lambda m:m.update(rights_cleared="false"),
+            lambda m:m.update(rights_cleared=0),
+            lambda m:m.update(cases=[]),
+            lambda m:m.update(cases="not-a-list"),
+            lambda m:m["cases"].__setitem__(0,"bad"),
+            lambda m:m["cases"][0].update(gameweek=True),
+            lambda m:m["cases"][0].update(gameweek=0),
+            lambda m:m["cases"][0].update(gameweek=39),
+            lambda m:m["cases"][1].update(gameweek=m["cases"][0]["gameweek"]),
+            lambda m:m["cases"][0].update(snapshot="bad"),
+            lambda m:m["cases"][0].update(outcome=None),
+        ):
+            m=copy.deepcopy(base_manifest);mutate(m)
+            with self.assertRaises(ValueError):
+                mod.audit(m)

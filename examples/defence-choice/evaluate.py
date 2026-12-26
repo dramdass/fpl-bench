@@ -7,7 +7,7 @@ the target fixture (home/away identity) is supplied retrospectively.
 from collections import defaultdict
 from datetime import date
 from hashlib import sha256
-import argparse,json,random,statistics,re,os,stat
+import argparse,json,random,statistics,re,os,secrets,shutil,stat
 from pathlib import Path
 
 MAX_BYTES=2*1024*1024
@@ -144,29 +144,100 @@ def evaluate(matches,cutoff=CUTOFF,local_records=None):
             "gameweek_aggregates":[{"matchday":g,"matched":len(groups[g]),"home_points":sum(h for h,_,_ in groups[g]),"prior_rate_points":sum(d for _,d,_ in groups[g])} for g in keys],
             "method":{"prior_rate":PRIOR_RATE,"pseudocount":PSEUDOCOUNT,"window":WINDOW,"minimum_previous":MIN_PREVIOUS,"strict_prior_day":True,"bootstrap_seed":BOOTSTRAP_SEED,"bootstrap_draws":BOOTSTRAP_N}}
 
+def write_json_atomic_in_dir(dir_fd, name, obj, mode=0o666):
+    require(isinstance(name,str) and bool(name) and "/" not in name and "\\" not in name and name not in (".",".."),"invalid output filename")
+    payload=(json.dumps(obj,sort_keys=True,indent=2,allow_nan=False)+"\n").encode("utf-8")
+    try:
+        os.lstat(name,dir_fd=dir_fd)
+    except FileNotFoundError:
+        pass
+    else:
+        raise FileExistsError(f"output already exists: {name}")
+    flags=os.O_WRONLY|os.O_CREAT|os.O_EXCL|getattr(os,"O_NOFOLLOW",0)
+    tmp_name=None
+    fd=None
+    for _ in range(16):
+        candidate=f".{name}.{secrets.token_hex(8)}.tmp"
+        try:
+            fd=os.open(candidate,flags,mode,dir_fd=dir_fd)
+            tmp_name=candidate
+            break
+        except FileExistsError:
+            continue
+    if fd is None or tmp_name is None:
+        raise FileExistsError(f"unable to allocate temp file for {name}")
+    try:
+        with os.fdopen(fd,"wb") as f:
+            fd=None
+            f.write(payload)
+            f.flush()
+        os.link(tmp_name,name,src_dir_fd=dir_fd,dst_dir_fd=dir_fd)
+        os.unlink(tmp_name,dir_fd=dir_fd)
+        tmp_name=None
+    except BaseException:
+        if fd is not None:
+            try:os.close(fd)
+            except OSError:pass
+        if tmp_name is not None:
+            try:os.unlink(tmp_name,dir_fd=dir_fd)
+            except OSError:pass
+        raise
+    return payload
+
+def write_json_atomic(path, obj, mode=0o666):
+    if isinstance(path,str) and not path:
+        raise ValueError("output path must not be empty")
+    p=Path(path)
+    if not p.name or p.name in (".",".."):
+        raise ValueError(f"invalid output path: {p}")
+    payload=(json.dumps(obj,sort_keys=True,indent=2,allow_nan=False)+"\n").encode("utf-8")
+    p.parent.mkdir(parents=True,exist_ok=True)
+    dir_fd=os.open(p.parent,os.O_RDONLY|getattr(os,"O_DIRECTORY",0))
+    try:
+        write_json_atomic_in_dir(dir_fd,p.name,obj,mode=mode)
+    finally:
+        os.close(dir_fd)
+    return payload
+
 def write_local_evidence(directory,records):
     directory=Path(directory)
+    if directory.exists() or directory.is_symlink():
+        raise FileExistsError(f"output already exists: {directory}")
     directory.mkdir(mode=0o700,parents=False,exist_ok=False)
-    traces=directory/"traces";traces.mkdir(mode=0o700)
-    verifier=[];trace_digests=[]
-    def private_json(path,obj):
-        fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
-        with os.fdopen(fd,"w") as f:json.dump(obj,f,sort_keys=True,indent=2);f.write("\n")
-    for observation,visible,policy,side,actual in records:
-        tid="defence-"+canonical_digest([observation,policy])[:24]
-        trace={"schema_version":"ATIF-v1.8","trajectory_id":tid,"agent":{"name":"defence-choice-proxy","version":"1"},
-               "extra":{"partial_capture":True,"capture_kind":"decision-candidate-only","observation_sha256":observation,
-                        "experiment":"retrospective-team-proxy"},
-               "steps":[{"step_id":1,"source":"user","message":json.dumps(visible,sort_keys=True)},
-                        {"step_id":2,"source":"agent","message":json.dumps({"policy":policy,"choice":side},sort_keys=True)}]}
-        h=canonical_digest(trace);trace_digests.append(h)
-        private_json(traces/(tid+".json"),trace)
-        verifier.append({"trace_sha256":h,"policy":policy,"target_goals":list(actual),"proxy_reward":independent_reward(side,*actual)})
-    private_json(directory/"verifier-outcomes.json",{"schema":"defence-choice-local-verifier/v1","outcomes":verifier})
-    return {"schema":"defence-choice-local-evidence-summary/v1","candidate_traces":len(trace_digests),
-            "verifier_outcomes":len(verifier),"trace_manifest_sha256":canonical_digest(sorted(trace_digests)),
-            "verifier_manifest_sha256":canonical_digest(verifier),
-            "claim":"local retrospective candidate traces, separate deterministic team-proxy outcomes; not official FPL parity"}
+    dir_flags=os.O_RDONLY|getattr(os,"O_DIRECTORY",0)|getattr(os,"O_NOFOLLOW",0)
+    dir_fd=None
+    traces_fd=None
+    try:
+        dir_fd=os.open(directory,dir_flags)
+        os.mkdir("traces",0o700,dir_fd=dir_fd)
+        traces_fd=os.open("traces",dir_flags,dir_fd=dir_fd)
+        verifier=[];trace_digests=[]
+        for observation,visible,policy,side,actual in records:
+            tid="defence-"+canonical_digest([observation,policy])[:24]
+            trace={"schema_version":"ATIF-v1.8","trajectory_id":tid,"agent":{"name":"defence-choice-proxy","version":"1"},
+                   "extra":{"partial_capture":True,"capture_kind":"decision-candidate-only","observation_sha256":observation,
+                            "experiment":"retrospective-team-proxy"},
+                   "steps":[{"step_id":1,"source":"user","message":json.dumps(visible,sort_keys=True,allow_nan=False)},
+                            {"step_id":2,"source":"agent","message":json.dumps({"policy":policy,"choice":side},sort_keys=True,allow_nan=False)}]}
+            h=canonical_digest(trace);trace_digests.append(h)
+            write_json_atomic_in_dir(traces_fd,tid+".json",trace,mode=0o600)
+            verifier.append({"trace_sha256":h,"policy":policy,"target_goals":list(actual),"proxy_reward":independent_reward(side,*actual)})
+        write_json_atomic_in_dir(dir_fd,"verifier-outcomes.json",{"schema":"defence-choice-local-verifier/v1","outcomes":verifier},mode=0o600)
+        return {"schema":"defence-choice-local-evidence-summary/v1","candidate_traces":len(trace_digests),
+                "verifier_outcomes":len(verifier),"trace_manifest_sha256":canonical_digest(sorted(trace_digests)),
+                "verifier_manifest_sha256":canonical_digest(verifier),
+                "claim":"local retrospective candidate traces, separate deterministic team-proxy outcomes; not official FPL parity"}
+    except BaseException:
+        if not directory.is_symlink():
+            shutil.rmtree(directory,ignore_errors=True)
+        raise
+    finally:
+        if traces_fd is not None:
+            try:os.close(traces_fd)
+            except OSError:pass
+        if dir_fd is not None:
+            try:os.close(dir_fd)
+            except OSError:pass
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
@@ -180,10 +251,25 @@ def main():
     check_new_outputs(a.out,a.local_trace_dir,a.trace_evidence,trace_dir=a.local_trace_dir)
     records=[] if a.local_trace_dir else None
     result=evaluate(matches,local_records=records)
-    if records is not None:
-        evidence=write_local_evidence(a.local_trace_dir,records)
-        with Path(a.trace_evidence).open("x") as f:json.dump(evidence,f,indent=2,sort_keys=True);f.write("\n")
     result["source"]={"repository":"https://github.com/openfootball/football.json","revision":SOURCE_REVISION,"path":SOURCE_PATH,"sha256":a.sha256,"license":"CC0-1.0"}
-    with Path(a.out).open("x") as f:json.dump(result,f,indent=2,sort_keys=True);f.write("\n")
+    # Pre-validate serialization before creating any outputs on disk.
+    json.dumps(result,sort_keys=True,indent=2,allow_nan=False)
+    created_dir=None
+    created_files=[]
+    try:
+        if records is not None:
+            evidence=write_local_evidence(a.local_trace_dir,records)
+            created_dir=Path(a.local_trace_dir)
+            write_json_atomic(a.trace_evidence,evidence)
+            created_files.append(Path(a.trace_evidence))
+        write_json_atomic(a.out,result)
+        created_files.append(Path(a.out))
+    except BaseException:
+        for f in reversed(created_files):
+            try:f.unlink()
+            except OSError:pass
+        if created_dir is not None and not created_dir.is_symlink():
+            shutil.rmtree(created_dir,ignore_errors=True)
+        raise
 
 if __name__=="__main__":main()

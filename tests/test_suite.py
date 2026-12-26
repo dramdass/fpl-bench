@@ -83,14 +83,48 @@ class SuiteTests(unittest.TestCase):
 
     def test_visible_bundle_never_rereads_verified_document(self):
         from unittest.mock import patch
+        from fpl_bench.replay import read_with_sha256
         from fpl_bench.suite import visible_bundle
         calls={}
-        def counted(path):
+        def counted(path,*,dir_fd=None):
             p=str(path);calls[p]=calls.get(p,0)+1
             if calls[p]>1:raise AssertionError("reread verified bytes")
-            return read(path)
-        with patch("fpl_bench.suite.read",side_effect=counted):
+            return read_with_sha256(path,dir_fd=dir_fd)
+        with patch("fpl_bench.suite.read_with_sha256",side_effect=counted):
             self.assertEqual(len(visible_bundle(V)["observations"]),6)
+        self.assertGreaterEqual(len(calls),7)
+
+    def test_wave3_oversized_illegal_action_compacted_without_dosing_other_policies(self):
+        from fpl_bench.replay import MAX_JSON_BYTES
+        p=read(P)
+        # Hostile contestant submits huge/deep illegal actions under 2 MiB raw that
+        # would otherwise indent-expand past MAX_JSON_BYTES and DoS suite-score/suite-trace.
+        deep="x"
+        for _ in range(45):
+            deep=[deep]
+        hostile={}
+        for idx,k in enumerate(p["policies"]["hold"]):
+            hostile[k]=deep if idx%2==0 else {"junk":"a"*250000}
+        p["policies"]["hostile"]=hostile
+        sub_obj=submit(V,self.write("p-hostile.json",p))
+        indented=(json.dumps(sub_obj,sort_keys=True,indent=2,allow_nan=False)+"\n").encode("utf-8")
+        self.assertLessEqual(len(indented),MAX_JSON_BYTES)
+        for row in sub_obj["policies"]["hostile"].values():
+            self.assertFalse(row["legal"])
+            self.assertEqual(row["action"]["_compacted"],"oversized_illegal_action")
+            self.assertEqual(len(row["action"]["sha256"]),64)
+        s=self.write("s-hostile.json",sub_obj)
+        r=score(V,s,O)
+        self.assertEqual(r["policies"]["hold"]["coverage"]["scored"],11)
+        self.assertEqual(r["policies"]["hostile"]["coverage"]["illegal"],11)
+        tr_list=list(traces(V,s))
+        self.assertEqual(len(tr_list),6)
+
+    def test_wave3_asset_rejects_slashes_and_backslashes(self):
+        from fpl_bench.suite import asset
+        for bad in ("a/b.json","a\\b.json","../x.json","..\\x.json",".","..",""):
+            with self.assertRaisesRegex(ValueError,"basename"):
+                asset(V.parent,bad)
 
     def test_suite_trace_rejects_forged_transitions(self):
         from copy import deepcopy

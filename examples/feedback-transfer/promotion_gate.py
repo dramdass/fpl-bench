@@ -48,19 +48,5 @@ def main():
     # masquerade as either role. No test path or test-label argument exists.
     result=gate(observations(validation),len(validation),fit(observations(train)))
     result["sources"]={"train":train_meta,"validation":validation_meta}
-    payload=(json.dumps(result,sort_keys=True,indent=2,allow_nan=False)+"\n").encode("utf-8")
-    out=Path(args.out)
-    flags=os.O_WRONLY|os.O_CREAT|os.O_EXCL|getattr(os,"O_NOFOLLOW",0)
-    fd=os.open(out,flags,0o666)
-    try:
-        with os.fdopen(fd,"wb") as f:
-            fd=None
-            f.write(payload)
-    except BaseException:
-        if fd is not None:
-            try:os.close(fd)
-            except OSError:pass
-        try:out.unlink()
-        except OSError:pass
-        raise
+    base.write_json_atomic(args.out,result)
 if __name__=="__main__":main()

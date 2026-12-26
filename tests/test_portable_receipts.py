@@ -77,7 +77,6 @@ class PortableReceiptTests(unittest.TestCase):
             with self.assertRaises(ValueError):adapter.convert(source,digest,out)
             self.assertFalse(out.exists())
 
-
     def test_swapped_symlink_directory_and_receipt_reject(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d);adapter,source,_=self.fixture(root)
@@ -93,4 +92,21 @@ class PortableReceiptTests(unittest.TestCase):
             path.rename(root/"original-receipts")
             path.symlink_to(root/"original-receipts")
             with self.assertRaises(ValueError):adapter.convert(source,digest,out)
+            self.assertFalse(out.exists())
+
+    def test_wave3_convert_rolls_back_output_directory_on_write_error(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);adapter,source,_=self.fixture(root)
+            digest=hashlib.sha256((source/"verifier-outcomes.json").read_bytes()).hexdigest()
+            out=root/"portable-fail"
+            real_pw=adapter.private_write
+            calls={"n":0}
+            def fail_second(*args,**kwargs):
+                calls["n"]+=1
+                if calls["n"]==2:
+                    raise OSError("simulated disk full")
+                return real_pw(*args,**kwargs)
+            with patch.object(adapter,"private_write",side_effect=fail_second):
+                with self.assertRaises(OSError):
+                    adapter.convert(source,digest,out)
             self.assertFalse(out.exists())

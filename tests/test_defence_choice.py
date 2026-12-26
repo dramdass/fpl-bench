@@ -91,3 +91,37 @@ class DefenceProxyTests(unittest.TestCase):
                 with self.assertRaises(FileExistsError):proxy.main()
             self.assertFalse(trace_dir.exists())
             self.assertFalse(evidence.exists())
+
+    def test_wave3_atomic_writes_and_rollback_on_failure(self):
+        import sys,tempfile
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            # NaN fails before creating file; dangling symlink rejected.
+            with self.assertRaises(ValueError):
+                proxy.write_json_atomic(root/"nan.json",{"x":float("nan")})
+            self.assertFalse((root/"nan.json").exists())
+            target=root/"target.json"
+            link=root/"link.json";link.symlink_to(target)
+            with self.assertRaises(FileExistsError):
+                proxy.write_json_atomic(link,{"ok":1})
+            self.assertFalse(target.exists())
+            # Rollback trace_dir and trace_evidence if writing --out fails.
+            data=root/"matches.json";data.write_text('{"matches":[]}')
+            fake_sha=proxy.sha256(data.read_bytes()).hexdigest()
+            fake_matches=[(date(2025,2,1)+timedelta(days=i//10),i//10+1,f"T{i%20}",f"T{(i+1)%20}",1,0) for i in range(380)]
+            out=root/"report.json";trace_dir=root/"local";evidence=root/"evidence.json"
+            real_write=proxy.write_json_atomic
+            def fail_on_out(path,obj,mode=0o666):
+                if Path(path)==out:
+                    raise OSError("disk full on final report")
+                return real_write(path,obj,mode=mode)
+            with patch.object(proxy,"SOURCE_SHA256",fake_sha), \
+                 patch.object(proxy,"parse",return_value=fake_matches), \
+                 patch.object(proxy,"evaluate",side_effect=lambda matches,local_records=None: (local_records.append(("obs",{"matchday":6},"home","home",(0,0))) if local_records is not None else None) or {}), \
+                 patch.object(proxy,"write_json_atomic",side_effect=fail_on_out), \
+                 patch.object(sys,"argv",["evaluate.py",str(data),"--sha256",fake_sha,"--out",str(out),"--local-trace-dir",str(trace_dir),"--trace-evidence",str(evidence)]):
+                with self.assertRaises(OSError):proxy.main()
+            self.assertFalse(out.exists())
+            self.assertFalse(evidence.exists())
+            self.assertFalse(trace_dir.exists())

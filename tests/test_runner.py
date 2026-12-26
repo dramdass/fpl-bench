@@ -193,16 +193,84 @@ print(json.dumps({{"schema":"fpl-policies/v1","policies":{{"candidate":{{}}}}}})
                 try:os.kill(gpid,signal.SIGKILL)
                 except ProcessLookupError:pass
             self.assertTrue(dead,"grandchild survived process group cleanup")
-        # 4. Fallback (ENOSYS on waitid): normal exit must NOT call killpg after wait().
+        # 4. Secondary non-reaping fallback (ENOSYS on waitid): pidfd/kqueue still kills
+        # process group BEFORE reaping process.pid.
         events.clear()
         def enosys(*a,**kw):raise OSError(errno.ENOSYS,"unsupported")
         with patch.object(runner.os,"waitid",side_effect=enosys), patch.object(runner.os,"killpg",side_effect=spy_killpg), patch.object(subprocess.Popen,"wait",spy_wait):
             _,r=self.run_code('import sys,json;json.load(sys.stdin);print(json.dumps({"schema":"fpl-policies/v1","policies":{"candidate":{}}}))')
         self.assertEqual(r["status"],"completed")
-        self.assertEqual(events,["wait"])
-        # 5. Fallback (ENOSYS on waitid): timeout calls killpg BEFORE final reap wait().
+        self.assertEqual(events,["killpg","wait"])
+        # 5. Final fallback (all non-reaping waiters unavailable): normal exit must NOT call killpg after wait().
         events.clear()
-        with patch.object(runner.os,"waitid",side_effect=enosys), patch.object(runner.os,"killpg",side_effect=spy_killpg), patch.object(subprocess.Popen,"wait",spy_wait):
+        with patch.object(runner.os,"waitid",side_effect=enosys), patch.object(runner,"_wait_nonreaping_secondary",return_value=(False,False)), patch.object(runner.os,"killpg",side_effect=spy_killpg), patch.object(subprocess.Popen,"wait",spy_wait):
+            _,r=self.run_code('import sys,json;json.load(sys.stdin);print(json.dumps({"schema":"fpl-policies/v1","policies":{"candidate":{}}}))')
+        self.assertEqual(r["status"],"completed")
+        self.assertEqual(events,["wait"])
+        # 6. Final fallback timeout calls killpg BEFORE final reap wait().
+        events.clear()
+        with patch.object(runner.os,"waitid",side_effect=enosys), patch.object(runner,"_wait_nonreaping_secondary",return_value=(False,False)), patch.object(runner.os,"killpg",side_effect=spy_killpg), patch.object(subprocess.Popen,"wait",spy_wait):
             _,r=self.run_code("import time;time.sleep(30)",timeout=0.1)
         self.assertEqual(r["status"],"timeout")
         self.assertEqual(events,["wait","killpg","wait"])
+
+    def test_wave3_reserialization_expansion_dos_and_action_complexity_caps(self):
+        from fpl_bench.runner import MAX_POLICY_JSON_BYTES
+        # 1. Nesting depth expansion bomb (compact < 2 MiB, depth > MAX_ACTION_DEPTH).
+        deep_code='''import sys,json
+d=json.load(sys.stdin);k=next(iter(d["observations"]))
+v="x"
+for _ in range(40):v=[v]
+print(json.dumps({"schema":"fpl-policies/v1","policies":{"candidate":{k:v}}},separators=(",",":")))'''
+        p,r=self.run_code(deep_code,timeout=3)
+        self.assertEqual(r["status"],"output_limit")
+        self.assertEqual(p["policies"]["candidate"],{})
+        # 2. High AST node count bomb in a single action (> MAX_ACTION_NODES).
+        nodes_code='''import sys,json
+d=json.load(sys.stdin);k=next(iter(d["observations"]))
+print(json.dumps({"schema":"fpl-policies/v1","policies":{"candidate":{k:[0]*2000}}},separators=(",",":")))'''
+        p,r=self.run_code(nodes_code,timeout=3)
+        self.assertEqual(r["status"],"output_limit")
+        self.assertEqual(p["policies"]["candidate"],{})
+        # 3. Single oversized action (> MAX_ACTION_BYTES, still well under MAX_JSON_BYTES).
+        big_action_code='''import sys,json
+d=json.load(sys.stdin);k=next(iter(d["observations"]))
+print(json.dumps({"schema":"fpl-policies/v1","policies":{"candidate":{k:{"blob":"a"*30000}}}},separators=(",",":")))'''
+        p,r=self.run_code(big_action_code,timeout=3)
+        self.assertEqual(r["status"],"output_limit")
+        self.assertEqual(p["policies"]["candidate"],{})
+        # 4. Aggregate re-serialized policy exceeding MAX_POLICY_JSON_BYTES.
+        from unittest.mock import patch
+        from fpl_bench import runner
+        self.assertEqual(MAX_POLICY_JSON_BYTES,MAX_JSON_BYTES//8)
+        agg_code='''import sys,json
+d=json.load(sys.stdin)
+acts={k:{"pad":"a"*500} for k in d["observations"]}
+print(json.dumps({"schema":"fpl-policies/v1","policies":{"candidate":acts}},separators=(",",":")))'''
+        with patch.object(runner,"MAX_POLICY_JSON_BYTES",1024):
+            p,r=self.run_code(agg_code,timeout=3)
+        self.assertEqual(r["status"],"output_limit")
+        self.assertEqual(p["policies"]["candidate"],{})
+
+    def test_wave3_rlimits_applied_and_unlinked_temp_io(self):
+        import resource
+        # Verify child sees lowered RLIMIT_FSIZE, RLIMIT_CPU, RLIMIT_NOFILE, RLIMIT_NPROC
+        # and no harness stdout/stderr/input files exist in cwd or parent dir.
+        code='''import sys,json,os,resource
+from pathlib import Path
+json.load(sys.stdin)
+for base in (Path("."), Path("..")):
+    for name in ("stdout","stderr","input"):
+        assert not (base/name).exists(), f"exposed {base/name}"
+fsize=resource.getrlimit(resource.RLIMIT_FSIZE)[0]
+cpu=resource.getrlimit(resource.RLIMIT_CPU)[0]
+nofile=resource.getrlimit(resource.RLIMIT_NOFILE)[0]
+nproc=resource.getrlimit(resource.RLIMIT_NPROC)[0]
+assert fsize<=2*1024*1024+1, fsize
+assert cpu<=15, cpu
+assert nofile<=256, nofile
+assert nproc<=1024, nproc
+print(json.dumps({"schema":"fpl-policies/v1","policies":{"candidate":{}}}))'''
+        p,r=self.run_code(code,timeout=2)
+        self.assertEqual(r["status"],"completed")
+        self.assertEqual(p["policies"]["candidate"],{})

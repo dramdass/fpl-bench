@@ -10,6 +10,8 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import secrets
+import shutil
 import sys
 
 os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "True")
@@ -34,10 +36,55 @@ independent_reward = _evaluate.independent_reward
 
 MAX_INPUT_BYTES=64*1024*1024
 
-def private_write(path, doc):
-    raw=(json.dumps(doc,indent=2,sort_keys=True,allow_nan=False)+"\n").encode()
-    fd=os.open(path,os.O_CREAT|os.O_EXCL|os.O_WRONLY|os.O_NOFOLLOW,0o600)
-    with os.fdopen(fd,"wb") as f:f.write(raw)
+def private_write(path, doc, *, dir_fd=None):
+    raw=(json.dumps(doc,indent=2,sort_keys=True,allow_nan=False)+"\n").encode("utf-8")
+    flags=os.O_CREAT|os.O_EXCL|os.O_WRONLY|getattr(os,"O_NOFOLLOW",0)
+    if dir_fd is None:
+        p=Path(path)
+        if not p.name or p.name in (".",".."):
+            raise ValueError(f"invalid output path: {p}")
+        opened_dir_fd=os.open(p.parent,os.O_RDONLY|getattr(os,"O_DIRECTORY",0))
+        try:
+            return private_write(p.name,doc,dir_fd=opened_dir_fd)
+        finally:
+            os.close(opened_dir_fd)
+    name=str(path)
+    if not name or "/" in name or "\\" in name or name in (".",".."):
+        raise ValueError(f"invalid output filename: {name!r}")
+    try:
+        os.lstat(name,dir_fd=dir_fd)
+    except FileNotFoundError:
+        pass
+    else:
+        raise FileExistsError(f"output already exists: {name}")
+    tmp_name=None
+    fd=None
+    for _ in range(16):
+        candidate=f".{name}.{secrets.token_hex(8)}.tmp"
+        try:
+            fd=os.open(candidate,flags,0o600,dir_fd=dir_fd)
+            tmp_name=candidate
+            break
+        except FileExistsError:
+            continue
+    if fd is None or tmp_name is None:
+        raise FileExistsError(f"unable to allocate temp file for {name}")
+    try:
+        with os.fdopen(fd,"wb") as f:
+            fd=None
+            f.write(raw)
+            f.flush()
+        os.link(tmp_name,name,src_dir_fd=dir_fd,dst_dir_fd=dir_fd)
+        os.unlink(tmp_name,dir_fd=dir_fd)
+        tmp_name=None
+    except BaseException:
+        if fd is not None:
+            try:os.close(fd)
+            except OSError:pass
+        if tmp_name is not None:
+            try:os.unlink(tmp_name,dir_fd=dir_fd)
+            except OSError:pass
+        raise
     return hashlib.sha256(raw).hexdigest()
 
 def convert(source, expected, out):
@@ -103,11 +150,31 @@ def convert(source, expected, out):
         require(bool(candidates) and origins==set(by_trace),"unmatched legacy decision or outcome")
     # Validate everything before creating new private files. Existing paths
     # are never replaced. Adapter is local, not an authenticity service.
+    if out.exists() or out.is_symlink():
+        raise FileExistsError(f"output already exists: {out}")
     out.mkdir(mode=0o700,parents=False,exist_ok=False)
-    (out/"traces").mkdir(mode=0o700)
-    for decision,trace,_ in candidates:private_write(out/"traces"/(decision+".json"),trace)
-    receipt_hash=private_write(out/"verifier-receipts.json",{"schema":SCHEMA,"trace_digest_algorithm":DIGEST,
-                            "outcomes":[item for _,_,item in candidates]})
+    dir_flags=os.O_RDONLY|getattr(os,"O_DIRECTORY",0)|getattr(os,"O_NOFOLLOW",0)
+    out_fd=None
+    traces_fd=None
+    try:
+        out_fd=os.open(out,dir_flags)
+        os.mkdir("traces",0o700,dir_fd=out_fd)
+        traces_fd=os.open("traces",dir_flags,dir_fd=out_fd)
+        for decision,trace,_ in candidates:
+            private_write(decision+".json",trace,dir_fd=traces_fd)
+        receipt_hash=private_write("verifier-receipts.json",{"schema":SCHEMA,"trace_digest_algorithm":DIGEST,
+                                "outcomes":[item for _,_,item in candidates]},dir_fd=out_fd)
+    except BaseException:
+        if not out.is_symlink():
+            shutil.rmtree(out,ignore_errors=True)
+        raise
+    finally:
+        if traces_fd is not None:
+            try:os.close(traces_fd)
+            except OSError:pass
+        if out_fd is not None:
+            try:os.close(out_fd)
+            except OSError:pass
     return {"candidate_decisions":len(candidates),"portable_receipt_sha256":receipt_hash,
             "binding":"local conversion; trusted verifier authority must provide digest independently"}
 

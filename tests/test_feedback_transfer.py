@@ -49,13 +49,22 @@ class FeedbackTransferTests(TestCase):
             # Symlink and oversized text_path rejected even if main test blob matches.
             fake_raw=b'{"matches":[]}'
             fake_blob=feedback.sha1(b"blob "+str(len(fake_raw)).encode()+b"\0"+fake_raw).hexdigest()
+            fake_sha256=feedback.sha256(fake_raw).hexdigest()
             test_json=root/"test.json";test_json.write_bytes(fake_raw)
             txt_real=root/"txt.txt";txt_real.write_text("hi")
             txt_link=root/"txt-link.txt";txt_link.symlink_to(txt_real)
             txt_big=root/"txt-big.txt";txt_big.write_bytes(b"t"*(feedback.base.MAX_BYTES+1))
-            with patch.dict(feedback.SOURCES,{"test":("2025-26",fake_blob)}):
+            with patch.dict(feedback.SOURCES,{"test":("2025-26",fake_blob,fake_sha256)}):
                 with self.assertRaises(ValueError):feedback.load(test_json,"test",txt_link)
                 with self.assertRaisesRegex(ValueError,"size limit"):feedback.load(test_json,"test",txt_big)
+            # Wave 3: SHA-256 mismatch fails even when Git blob SHA-1 matches.
+            with patch.dict(feedback.SOURCES,{"test":("2025-26",fake_blob,"0"*64)}):
+                with self.assertRaisesRegex(ValueError,"preregistered"):feedback.load(test_json,"test",txt_real)
+            fake_txt=b"fake"
+            fake_txt_blob=feedback.sha1(b"blob "+str(len(fake_txt)).encode()+b"\0"+fake_txt).hexdigest()
+            with patch.object(feedback,"TEXT_BLOB",fake_txt_blob), patch.object(feedback,"TEXT_SHA256","0"*64):
+                with self.assertRaisesRegex(ValueError,"pinned blob"):
+                    feedback.normalize_short_scores({"matches":[]},fake_txt)
             # Pre-check existing --out prevents trace side effects.
             out=root/"report.json";out.write_text("existing")
             trace_dir=root/"local";evidence=root/"evidence.json"

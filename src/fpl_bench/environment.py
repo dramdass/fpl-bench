@@ -75,6 +75,7 @@ def sell(purchase, price):
     return price if price<=purchase else purchase+(price-purchase)//2
 
 def apply(rules, state, players, action):
+    require(type(state.gameweek) is int and 1<=state.gameweek<=38, "invalid gameweek")
     require(len(state.chips)==len(set(state.chips)) and set(state.chips)<=set(rules.chips), "invalid chip inventory")
     validate_squad(state.squad, players, rules)
     require(type(state.bank) is int and state.bank>=0, "invalid bank")
@@ -84,6 +85,7 @@ def apply(rules, state, players, action):
     outs, ins = zip(*action.transfers) if action.transfers else ((),())
     require(len(outs)==len(set(outs)) and len(ins)==len(set(ins)), "duplicate transfer")
     require(set(outs)<=old.keys() and not set(ins)&old.keys() and set(ins)<=players.keys(), "invalid transfer ownership")
+    require(all(type(players[p].price) is int and players[p].price>0 for p in outs+ins), "invalid player price")
     bank = state.bank+sum(sell(old[p].purchase,players[p].price) for p in outs)-sum(players[p].price for p in ins)
     require(bank>=0, "insufficient funds")
     squad = tuple(h for h in state.squad if h.id not in outs)+tuple(Holding(p,players[p].price) for p in ins)

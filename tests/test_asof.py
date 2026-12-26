@@ -74,3 +74,58 @@ class AsofTests(unittest.TestCase):
             self.change(edit)
             with self.assertRaisesRegex(ValueError,"state gameweek mismatch"):
                 select(self.manifest,materialize=False)
+
+    def test_wave3_audit_only_validates_schemas_and_rejects_postdeadline_fields(self):
+        from hashlib import sha256
+        def rewrite_asset(record_id, filename, mutate_fn):
+            shutil.copy(ROOT/"asof/manifest.json",self.manifest)
+            for name in ("players.json","state.json","rules.json"):
+                shutil.copy(ROOT/"asof"/name,self.d/name)
+            doc=read(self.d/filename)
+            doc=mutate_fn(doc)
+            raw=(json.dumps(doc)+"\n").encode()
+            (self.d/filename).write_bytes(raw)
+            h=sha256(raw).hexdigest()
+            def edit(m):
+                m["synthetic"]=False
+                for r in m["records"]:
+                    if r["id"]==record_id:
+                        r["sha256"]=h
+            self.change(edit)
+        # Forbidden post-deadline/outcome fields on players, state, rules must fail even with materialize=False.
+        rewrite_asset("players-latest","players.json",lambda d:[{**d[0],"points":15},*d[1:]])
+        with self.assertRaises(ValueError):select(self.manifest,materialize=False)
+        rewrite_asset("players-latest","players.json",lambda d:{"scores":[{"id":"p01","points":10}]})
+        with self.assertRaises(ValueError):select(self.manifest,materialize=False)
+        rewrite_asset("state-latest","state.json",lambda d:{**d,"outcomes":[]})
+        with self.assertRaises(ValueError):select(self.manifest,materialize=False)
+        rewrite_asset("state-latest","state.json",lambda d:{**d,"bank":-5})
+        with self.assertRaises(ValueError):select(self.manifest,materialize=False)
+        rewrite_asset("rules-latest","rules.json",lambda d:{**d,"scores":[]})
+        with self.assertRaises(ValueError):select(self.manifest,materialize=False)
+
+    def test_wave3_canonical_player_and_squad_ordering(self):
+        from hashlib import sha256
+        r_orig,v_orig=select(self.manifest,materialize=True)
+        # Reverse players.json and state.json squad ordering; canonical digests and visible must match.
+        players=list(reversed(read(self.d/"players.json")))
+        raw_p=(json.dumps(players)+"\n").encode()
+        (self.d/"players.json").write_bytes(raw_p)
+        state=read(self.d/"state.json")
+        state["squad"]=list(reversed(state["squad"]))
+        state["chips"]=list(reversed(state["chips"]))
+        raw_s=(json.dumps(state)+"\n").encode()
+        (self.d/"state.json").write_bytes(raw_s)
+        hp,hs=sha256(raw_p).hexdigest(),sha256(raw_s).hexdigest()
+        def edit(m):
+            for r in m["records"]:
+                if r["id"]=="players-latest":r["sha256"]=hp
+                if r["id"]=="state-latest":r["sha256"]=hs
+        self.change(edit)
+        r_rev,v_rev=select(self.manifest,materialize=True)
+        self.assertEqual([p["id"] for p in v_rev["players"]],sorted(p["id"] for p in v_rev["players"]))
+        self.assertEqual([h["id"] for h in v_rev["state"]["squad"]],sorted(h["id"] for h in v_rev["state"]["squad"]))
+        self.assertEqual(r_rev["selected"]["players"]["normalized_sha256"],r_orig["selected"]["players"]["normalized_sha256"])
+        self.assertEqual(r_rev["selected"]["state"]["normalized_sha256"],r_orig["selected"]["state"]["normalized_sha256"])
+        self.assertEqual(r_rev["visible_sha256"],r_orig["visible_sha256"])
+        self.assertEqual(v_rev,v_orig)

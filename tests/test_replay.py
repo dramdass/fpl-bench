@@ -374,3 +374,61 @@ class HardeningValidationTests(unittest.TestCase):
         ):
             o=deepcopy(base);o["scores"][0].update(bad)
             with self.assertRaises(ValueError):validate_outcome(doc,o)
+
+    def test_wave3_apply_validates_sold_price_and_strict_gameweek(self):
+        _,rules,state,players=load_visible(V)
+        transfer=action_from(read(A)["transfer"])
+        sold_id=transfer.transfers[0][0]
+        for bad_price in (True,False,0,-10,50.5):
+            bad_players={**players,sold_id:replace(players[sold_id],price=bad_price)}
+            with self.assertRaisesRegex(ValueError,"invalid player price"):
+                apply(rules,state,bad_players,transfer)
+        hold=action_from(read(A)["hold"])
+        for bad_gw in (True,False,0,39,10.0,"10"):
+            with self.assertRaisesRegex(ValueError,"invalid gameweek"):
+                apply(rules,replace(state,gameweek=bad_gw),players,hold)
+
+    def test_wave3_offer_candidate_names_count_cap_and_illegal_compaction(self):
+        from fpl_bench.replay import MAX_OFFER_CANDIDATES
+        base_action=read(A)["hold"]
+        # Empty candidate name rejected.
+        with self.assertRaises(ValueError):
+            offer(V,self.write("empty-name.json",{"":base_action}))
+        # Overlong candidate name rejected.
+        with self.assertRaises(ValueError):
+            offer(V,self.write("long-name.json",{"a"*101:base_action}))
+        # Too many candidates rejected.
+        too_many={f"c{i}":base_action for i in range(MAX_OFFER_CANDIDATES+1)}
+        with self.assertRaises(ValueError):
+            offer(V,self.write("many.json",too_many))
+        # Oversized illegal action in offer is compacted.
+        res=offer(V,self.write("huge-illegal.json",{"bad":{"junk":"x"*10000}}))
+        self.assertFalse(res["candidates"]["bad"]["legal"])
+        self.assertEqual(res["candidates"]["bad"]["action"]["_compacted"],"oversized_illegal_action")
+
+    def test_wave3_cli_suite_trace_empty_and_existing_dir_and_atomic_write(self):
+        import subprocess,sys
+        from fpl_bench.cli import write
+        from fpl_bench.suite import submit
+        suite_manifest=ROOT/"fixtures/suite/visible/manifest.json"
+        policies=ROOT/"fixtures/suite/visible/policies.json"
+        sub=self.write("sub.json",submit(suite_manifest,policies))
+        # Empty output directory rejected.
+        proc=subprocess.run([sys.executable,"-m","fpl_bench","suite-trace",str(suite_manifest),str(sub),""],capture_output=True,text=True)
+        self.assertNotEqual(proc.returncode,0)
+        # Existing empty output directory rejected (must require fresh exist_ok=False).
+        existing_dir=self.dir/"existing-empty"
+        existing_dir.mkdir()
+        proc=subprocess.run([sys.executable,"-m","fpl_bench","suite-trace",str(suite_manifest),str(sub),str(existing_dir)],capture_output=True,text=True)
+        self.assertNotEqual(proc.returncode,0)
+        self.assertEqual(list(existing_dir.iterdir()),[])
+        # Fresh output directory succeeds and leaves zero temp files.
+        fresh_dir=self.dir/"fresh-traces"
+        proc=subprocess.run([sys.executable,"-m","fpl_bench","suite-trace",str(suite_manifest),str(sub),str(fresh_dir)],capture_output=True,text=True,check=True)
+        names=sorted(p.name for p in fresh_dir.iterdir())
+        self.assertEqual(len(names),6)
+        self.assertTrue(all(not n.startswith(".") for n in names))
+        # Atomic write leaves zero temp files in parent directory.
+        out_dir=self.dir/"atomic-check";out_dir.mkdir()
+        write(out_dir/"res.json",{"ok":True})
+        self.assertEqual([p.name for p in out_dir.iterdir()],["res.json"])

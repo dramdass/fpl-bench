@@ -7,26 +7,41 @@ import json
 from pathlib import Path
 import random
 import re
+import shutil
 
 spec = importlib.util.spec_from_file_location("defence", Path(__file__).parents[1]/"defence-choice/evaluate.py")
 base = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(base)
 SOURCES = {
-    "train": ("2022-23", "0b6230e60d8cd7402810a5f515f6762d8b385b74"),
-    "validation": ("2023-24", "f62b11dfaf06cffd1236c2777caebb880a0cfea1"),
-    "test": ("2025-26", "41e223ee5954e6b634beb4bc70d7188b3183c665"),
+    "train": (
+        "2022-23",
+        "0b6230e60d8cd7402810a5f515f6762d8b385b74",
+        "8d09f0f9846981626cdfec48903e1f21e7c79aabe6f92535c9e092e8e79b808b",
+    ),
+    "validation": (
+        "2023-24",
+        "f62b11dfaf06cffd1236c2777caebb880a0cfea1",
+        "03e13eafbf78dfe00d7e89dd3bf6643986eb6e8fd86c7664aeb8c5bc0bed88d0",
+    ),
+    "test": (
+        "2025-26",
+        "41e223ee5954e6b634beb4bc70d7188b3183c665",
+        "d6070bdf731546ccf97767f062e8af4bd26dd309dee69f6092025bf9c78f43c1",
+    ),
 }
 POLICIES = ("home", "prior-rate", "verified-feedback", "misaligned-feedback")
 SEED = 20261225
 
 TEXT_REVISION = "cfb3b0c1c229263591b0cf8d6f95b5d8657d0c8d"
 TEXT_BLOB = "918adf1c0af4f613c73530cb528ab0df72461cfb"
+TEXT_SHA256 = "38c1de56c9e9b6662c7efc1420b7e1fe00dddbb502fe72d8f759e773ba3c093b"
 
 def normalize_short_scores(doc, text_raw):
     # 27 short scores in the frozen 2025/26 JSON are not documented in
     # the README. Resolve only against the pinned upstream Football.TXT.
     blob = sha1(b"blob " + str(len(text_raw)).encode() + b"\0" + text_raw).hexdigest()
-    base.require(blob == TEXT_BLOB, "upstream text differs from pinned blob")
+    text_digest = sha256(text_raw).hexdigest()
+    base.require(blob == TEXT_BLOB and text_digest == TEXT_SHA256, "upstream text differs from pinned blob/sha256")
     def norm(team):
         return re.sub(r"(^afc | afc$| fc$)", "", team.strip().lower())
     expected={}
@@ -48,8 +63,9 @@ def normalize_short_scores(doc, text_raw):
 def load(path, role, text_path=None):
     raw = base.read_bounded(path)
     blob = sha1(b"blob " + str(len(raw)).encode() + b"\0" + raw).hexdigest()
-    season, expected = SOURCES[role]
-    base.require(blob == expected, "source differs from preregistered git blob")
+    digest_sha256 = sha256(raw).hexdigest()
+    season, expected_blob, expected_sha256 = SOURCES[role]
+    base.require(blob == expected_blob and digest_sha256 == expected_sha256, "source differs from preregistered git blob/sha256")
     doc=json.loads(raw)
     short_scores=0
     if role=="test":
@@ -60,7 +76,7 @@ def load(path, role, text_path=None):
     base.require(len(matches)==380 and len(teams)==20, "incomplete season")
     base.require({(h,a) for _,_,h,a,_,_ in matches} == {(h,a) for h in teams for a in teams if h != a},"incomplete round robin")
     base.require(all(str(day.year) in (season[:4], "20"+season[-2:]) for day,*_ in matches),"wrong season date")
-    return matches, {"season":season,"blob_sha1":blob,"sha256":sha256(raw).hexdigest(),"corroborated_short_scores":short_scores}
+    return matches, {"season":season,"blob_sha1":blob,"sha256":digest_sha256,"corroborated_short_scores":short_scores}
 
 def observations(matches):
     batches=defaultdict(list)
@@ -148,9 +164,24 @@ def main():
         "fitted_rules":rules,"train": {"matched":len(rows["train"]),"total":len(datasets["train"][0]),"excluded":len(datasets["train"][0])-len(rows["train"])},
         "validation":evaluate(rows["validation"],rules,len(datasets["validation"][0])),
         "test":evaluate(rows["test"],rules,len(datasets["test"][0]),records)}
-    if records is not None:
-        evidence=base.write_local_evidence(a.local_trace_dir,records)
-        with Path(a.trace_evidence).open("x") as f:json.dump(evidence,f,indent=2,sort_keys=True);f.write("\n")
-    with Path(a.out).open("x") as f:json.dump(result,f,indent=2,sort_keys=True);f.write("\n")
+    # Pre-validate serialization before touching disk.
+    json.dumps(result,sort_keys=True,indent=2,allow_nan=False)
+    created_dir=None
+    created_files=[]
+    try:
+        if records is not None:
+            evidence=base.write_local_evidence(a.local_trace_dir,records)
+            created_dir=Path(a.local_trace_dir)
+            base.write_json_atomic(a.trace_evidence,evidence)
+            created_files.append(Path(a.trace_evidence))
+        base.write_json_atomic(a.out,result)
+        created_files.append(Path(a.out))
+    except BaseException:
+        for f in reversed(created_files):
+            try:f.unlink()
+            except OSError:pass
+        if created_dir is not None and not created_dir.is_symlink():
+            shutil.rmtree(created_dir,ignore_errors=True)
+        raise
 
 if __name__=="__main__":main()
