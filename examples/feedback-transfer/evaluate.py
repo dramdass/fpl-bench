@@ -1,0 +1,123 @@
+"""Pre-registered retrospective season transfer; see PREREGISTRATION.md."""
+import argparse
+from collections import defaultdict
+from hashlib import sha1, sha256
+import importlib.util
+import json
+from pathlib import Path
+import random
+
+spec = importlib.util.spec_from_file_location("defence", Path(__file__).parents[1]/"defence-choice/evaluate.py")
+base = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(base)
+SOURCES = {
+    "train": ("2022-23", "0b6230e60d8cd7402810a5f515f6762d8b385b74"),
+    "validation": ("2023-24", "f62b11dfaf06cffd1236c2777caebb880a0cfea1"),
+    "test": ("2025-26", "41e223ee5954e6b634beb4bc70d7188b3183c665"),
+}
+POLICIES = ("home", "prior-rate", "verified-feedback", "misaligned-feedback")
+SEED = 20261225
+
+def load(path, role):
+    raw = Path(path).read_bytes()
+    base.require(len(raw) < 2*1024*1024, "oversized source")
+    blob = sha1(b"blob " + str(len(raw)).encode() + b"\0" + raw).hexdigest()
+    season, expected = SOURCES[role]
+    base.require(blob == expected, "source differs from preregistered git blob")
+    matches = base.parse(json.loads(raw))
+    teams = {t for _,_,h,a,_,_ in matches for t in (h,a)}
+    base.require(len(matches)==380 and len(teams)==20, "incomplete season")
+    base.require({(h,a) for _,_,h,a,_,_ in matches} == {(h,a) for h in teams for a in teams if h != a},"incomplete round robin")
+    base.require(all(str(day.year) in (season[:4], "20"+season[-2:]) for day,*_ in matches),"wrong season date")
+    return matches, {"season":season,"blob_sha1":blob,"sha256":sha256(raw).hexdigest()}
+
+def observations(matches):
+    batches=defaultdict(list)
+    history=defaultdict(list)
+    for m in matches:batches[m[0]].append(m)
+    rows=[]
+    for day, matches_today in sorted(batches.items()):
+        for _,gw,h,a,hg,ag in matches_today:
+            if len(history[h])>=5 and len(history[a])>=5:
+                visible={"matchday":gw,"date":day.isoformat(),
+                         "home_prior_clean_sheets":history[h][-5:],
+                         "away_prior_clean_sheets":history[a][-5:]}
+                rows.append((base.canonical_digest([day.isoformat(),h,a]),visible,(hg,ag)))
+        for _,_,h,a,hg,ag in matches_today:
+            history[h].append(int(ag==0));history[a].append(int(hg==0))
+    return rows
+
+def feature(v):
+    return sum(v["away_prior_clean_sheets"])-sum(v["home_prior_clean_sheets"])
+
+def fit(rows, placebo=False):
+    labels=[(base.independent_reward("away",*outcome)-base.independent_reward("home",*outcome))//4 for _,_,outcome in rows]
+    if placebo:random.Random(SEED).shuffle(labels)
+    counts={d:{"n":0,"label_sum":0} for d in range(-5,6)}
+    for (_,v,_),label in zip(rows,labels,strict=True):
+        cell=counts[feature(v)]
+        cell["n"]+=1;cell["label_sum"]+=label
+    return counts
+
+def choose(v, policy, rules):
+    if policy in ("home","prior-rate"):return base.select_side(v,policy)
+    # Ten zero-centred pseudo-labels leave sign unchanged; explicit sign rule.
+    return "away" if rules[policy][feature(v)]["label_sum"]>0 else "home"
+
+def evaluate(rows, rules, total, local_records=None):
+    base.require(bool(rows),"no common support")
+    groups=defaultdict(list)
+    choices={p:0 for p in POLICIES}
+    for obs,v,target in rows:
+        actions={p:choose(v,p,rules) for p in POLICIES}
+        rewards={p:base.independent_reward(a,*target) for p,a in actions.items()}
+        groups[v["matchday"]].append((actions,rewards))
+        for p,a in actions.items():
+            choices[p]+=int(a=="away")
+            if local_records is not None:local_records.append((obs,v,p,a,target))
+    n=len(rows)
+    keys=sorted(groups)
+    comparisons = [( "verified-feedback", q) for q in ("prior-rate","home","misaligned-feedback")]
+    all_rows=[r for g in keys for r in groups[g]]
+    policies={}
+    for p in POLICIES:
+        points=sum(r[1][p] for r in all_rows)
+        policies[p]={"points":points,"mean":points/n,"away_choices":choices[p],"zero_reward":n-points//4}
+    # Paired cluster totals and common group samples; avoid expanding matches per draw.
+    differences={}
+    for p,q in comparisons:
+        clusters={g:sum(r[1][p]-r[1][q] for r in groups[g]) for g in keys}
+        rng=random.Random(SEED)
+        samples=[]
+        for _ in range(10000):
+            drawn=rng.choices(keys,k=len(keys))
+            samples.append(sum(clusters[g] for g in drawn)/sum(len(groups[g]) for g in drawn))
+        samples.sort()
+        differences[p+" minus "+q]={"mean_difference":sum(clusters.values())/n,
+              "disagreements":sum(r[0][p]!=r[0][q] for r in all_rows),
+              "paired_cluster_bootstrap_95":[samples[250],samples[9749]]}
+    return {"matched":n,"total":total,"excluded":total-n,"matchday_clusters":len(keys),
+            "policies":policies,"contrasts":differences}
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    for role in SOURCES:p.add_argument("--"+role,required=True)
+    p.add_argument("--out",required=True)
+    p.add_argument("--local-trace-dir");p.add_argument("--trace-evidence")
+    a=p.parse_args()
+    base.require(bool(a.local_trace_dir)==bool(a.trace_evidence),"trace and evidence must be paired")
+    datasets={role:load(getattr(a,role),role) for role in SOURCES}
+    rows={role:observations(m) for role,(m,_) in datasets.items()}
+    rules={"verified-feedback":fit(rows["train"]),"misaligned-feedback":fit(rows["train"],True)}
+    records=[] if a.local_trace_dir else None
+    result={"schema":"defence-feedback-transfer/v1","claim":"retrospective verified-label association, team proxy not official FPL or LLM learning",
+        "source_revision":base.SOURCE_REVISION,"sources":{role:meta for role,(_,meta) in datasets.items()},
+        "fitted_rules":rules,"train": {"matched":len(rows["train"]),"total":len(datasets["train"][0]),"excluded":len(datasets["train"][0])-len(rows["train"])},
+        "validation":evaluate(rows["validation"],rules,len(datasets["validation"][0])),
+        "test":evaluate(rows["test"],rules,len(datasets["test"][0]),records)}
+    if records is not None:
+        evidence=base.write_local_evidence(a.local_trace_dir,records)
+        with Path(a.trace_evidence).open("x") as f:json.dump(evidence,f,indent=2,sort_keys=True);f.write("\n")
+    with Path(a.out).open("x") as f:json.dump(result,f,indent=2,sort_keys=True);f.write("\n")
+
+if __name__=="__main__":main()
