@@ -34,7 +34,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: dramdass/atif-evals
-          ref: 02dc7c09d192bece48d83ede30735c143d575a7c # v0.1.11
+          ref: 6eb30434de4a1625715d5b6a290af0a9cb98eb41 # main (v0.1.11 + single-file validate fix)
           path: evals-upstream
           persist-credentials: false
       - run: uv --directory evals-upstream sync --locked --python 3.13.13
