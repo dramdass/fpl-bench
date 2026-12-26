@@ -15,9 +15,9 @@ script=example/"portable_receipts.py"
 class PortableReceiptTests(unittest.TestCase):
     def imports(self):
         try:
-            from atif_evals.receipts import join
+            from atif_evals.receipts import join,open_directory
         except ImportError:
-            self.skipTest("requires ATIF Evals v0.1.8")
+            self.skipTest("requires ATIF Evals v0.1.9")
         spec=importlib.util.spec_from_file_location("receipt_adapter",script)
         adapter=importlib.util.module_from_spec(spec)
         with patch.object(sys,"path",[str(example),*sys.path]):
@@ -73,5 +73,23 @@ class PortableReceiptTests(unittest.TestCase):
             doc=json.loads(path.read_text());doc["outcomes"].pop()
             path.write_text(json.dumps(doc))
             digest=hashlib.sha256(path.read_bytes()).hexdigest()
+            with self.assertRaises(ValueError):adapter.convert(source,digest,out)
+            self.assertFalse(out.exists())
+
+
+    def test_swapped_symlink_directory_and_receipt_reject(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);adapter,source,_=self.fixture(root)
+            path=source/"verifier-outcomes.json"
+            digest=hashlib.sha256(path.read_bytes()).hexdigest()
+            out=root/"portable"
+            (source/"traces").rename(root/"original")
+            (source/"traces").symlink_to(root/"original",target_is_directory=True)
+            with self.assertRaises(ValueError):adapter.convert(source,digest,out)
+            self.assertFalse(out.exists())
+            (source/"traces").unlink()
+            (root/"original").rename(source/"traces")
+            path.rename(root/"original-receipts")
+            path.symlink_to(root/"original-receipts")
             with self.assertRaises(ValueError):adapter.convert(source,digest,out)
             self.assertFalse(out.exists())

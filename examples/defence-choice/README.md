@@ -96,17 +96,18 @@ redistributing match-level data.
 For trusted local evidence generated above (also works with the
 [season-transfer experiment](../feedback-transfer/README.md)), adapt it using
 the original verifier's independently supplied file SHA-256. Use the locked
-ATIF-evals v0.1.8 environment, separate from any active collector:
+ATIF-evals v0.1.9 environment, separate from any active collector:
 
 ```sh
-git clone --branch v0.1.8 https://github.com/dramdass/atif-evals ../atif-evals-v0.1.8
-uv --directory ../atif-evals-v0.1.8 sync --locked --python 3.13.13
-python=../atif-evals-v0.1.8/.venv/bin/python
+git clone --branch v0.1.9 https://github.com/dramdass/atif-evals ../atif-evals-v0.1.9
+uv --directory ../atif-evals-v0.1.9 sync --locked --python 3.13.13
+python=../atif-evals-v0.1.9/.venv/bin/python
 "$python" examples/defence-choice/portable_receipts.py "$tmp/local" \
   --legacy-receipt-sha256 "$trusted_legacy_digest" --out "$tmp/portable"
 ```
 
-The adapter verifies the legacy receipt bytes, one-to-one decision and trace
+The adapter pins the source and candidate directories with the shared no-follow POSIX reader, rejects non-regular inputs and census changes.
+It verifies the legacy receipt bytes, one-to-one decision and trace
 identity, and recomputes each reward using the existing
 `independent_reward` function. It creates new owner-only candidate copies
 with a stable decision ID and origin trace digest. The separately emitted
@@ -122,8 +123,8 @@ outcome facts came from an independent authority.
   --receipt-sha256 "$trusted_portable_digest"
 ```
 
-See [the Evals contract](https://github.com/dramdass/atif-evals/tree/v0.1.8/examples/decision-receipts).
-Analytics v0.3.5 exposes the same local join with `diagnose-receipts`.
+See [the Evals contract](https://github.com/dramdass/atif-evals/tree/v0.1.9/examples/decision-receipts).
+Analytics v0.3.6 exposes the same local join with `diagnose-receipts`.
 The report is aggregate-only and all captures are still partial, never eligible
 as full trajectories. No changes to the original immutable experiment artifacts,
 FPL rules, verifier or official-data rights boundary.
