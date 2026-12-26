@@ -99,6 +99,28 @@ def _wait_nonreaping_secondary(process, remaining):
                 except OSError:
                     pass
 
+    proc_stat = Path(f"/proc/{process.pid}/stat")
+    if proc_stat.exists():
+        deadline = time.monotonic() + max(0.0, remaining)
+        delay = 0.0005
+        while True:
+            try:
+                raw = proc_stat.read_bytes()
+            except FileNotFoundError:
+                return True, False
+            except OSError:
+                break
+            rparen = raw.rfind(b")")
+            if rparen != -1:
+                fields = raw[rparen + 1 :].split()
+                if fields and fields[0] in (b"Z", b"X", b"x"):
+                    return True, False
+            left = deadline - time.monotonic()
+            if left <= 0:
+                return True, True
+            delay = min(delay * 2, left, 0.05)
+            time.sleep(delay)
+
     return False, False
 
 
