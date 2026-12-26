@@ -85,3 +85,25 @@ traces (four per test fixture), plus 1,320 independent verifier receipts linked
 by SHA-256. The candidate sees no target score. Local sensitive-style file modes
 are 0700/0600. CI validates all traces against ATIF-evals v0.1.7 offline;
 only aggregate counts and manifest digests are tracked, not match rows.
+
+## Post-study example: validation promotion gate
+
+This separate example was written after the experiment, so it is **not** a
+pre-registered selection result. It illustrates how to prevent a fragile policy
+from being promoted: require at least 80% matched validation coverage and
+at least +0.05 points per matched fixture over **both** fixed baselines.
+The frozen candidate rejects: coverage passes (329/380), improvement fails
+(304 points vs 320 home and 308 prior-rate).
+
+```sh
+python examples/feedback-transfer/promotion_gate.py --train "$tmp/2022-23.json" \
+  --validation "$tmp/2023-24.json" --out "$tmp/promotion.json"
+diff -u examples/feedback-transfer/promotion-gate-report.json "$tmp/promotion.json"
+```
+
+The gate has no test-data argument, and verifies immutable role-specific
+source blobs before loading training or validation facts. Freeze this contract
+and thresholds before a future study, and reserve a genuinely untouched test
+for any promoted candidate. Gate failure is a rejection, not an instruction
+to tune on the existing held-out season. Passing validation would not guarantee
+generalization.

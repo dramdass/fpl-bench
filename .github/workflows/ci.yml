@@ -68,3 +68,12 @@ jobs:
           diff -u examples/feedback-transfer/aggregate-report.json "$RUNNER_TEMP/transfer-report.json"
           diff -u examples/feedback-transfer/trace-evidence.json "$RUNNER_TEMP/transfer-evidence.json"
           sudo unshare --net -- env -i HOME="$RUNNER_TEMP/fpl-empty-home" PATH=/usr/bin:/bin "$PWD/evals-upstream/.venv/bin/python" -m atif_evals validate "$RUNNER_TEMP/transfer-local/traces"
+      - name: Validate promotion gate without held-out input
+        run: |
+          uv run --no-sync python examples/feedback-transfer/promotion_gate.py --train "$RUNNER_TEMP/2022-23.json" --validation "$RUNNER_TEMP/2023-24.json" --out "$RUNNER_TEMP/promotion.json"
+          diff -u examples/feedback-transfer/promotion-gate-report.json "$RUNNER_TEMP/promotion.json"
+          if uv run --no-sync python examples/feedback-transfer/promotion_gate.py --train "$RUNNER_TEMP/2022-23.json" --validation "$RUNNER_TEMP/2025-26.json" --out "$RUNNER_TEMP/forbidden.json"; then
+            echo 'Wrong split accepted' >&2
+            exit 1
+          fi
+          test ! -e "$RUNNER_TEMP/forbidden.json"

@@ -1,0 +1,44 @@
+{
+  "baselines": [
+    "home",
+    "prior-rate"
+  ],
+  "candidate": "verified-feedback",
+  "candidate_rule_sha256": "509c25586cb06fa138f5ae9d5e96f3b6a0c49e119e6e985d4a633ea1a5817289",
+  "claim": "post-study illustration, not preregistered selection or a guarantee of test performance",
+  "coverage_pass": true,
+  "gain_pass": {
+    "home": false,
+    "prior-rate": false
+  },
+  "matched": 329,
+  "minimum_coverage_percent": 80,
+  "minimum_gain_points_per_100_matched": 5,
+  "paired_total_gains": {
+    "home": -16,
+    "prior-rate": -4
+  },
+  "points": {
+    "home": 320,
+    "prior-rate": 308,
+    "verified-feedback": 304
+  },
+  "promote": false,
+  "role": "validation-only",
+  "schema": "defence-validation-promotion-gate/v1",
+  "sources": {
+    "train": {
+      "blob_sha1": "0b6230e60d8cd7402810a5f515f6762d8b385b74",
+      "corroborated_short_scores": 0,
+      "season": "2022-23",
+      "sha256": "8d09f0f9846981626cdfec48903e1f21e7c79aabe6f92535c9e092e8e79b808b"
+    },
+    "validation": {
+      "blob_sha1": "f62b11dfaf06cffd1236c2777caebb880a0cfea1",
+      "corroborated_short_scores": 0,
+      "season": "2023-24",
+      "sha256": "03e13eafbf78dfe00d7e89dd3bf6643986eb6e8fd86c7664aeb8c5bc0bed88d0"
+    }
+  },
+  "total": 380
+}
