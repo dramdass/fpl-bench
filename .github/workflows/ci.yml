@@ -33,10 +33,12 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: dramdass/atif-evals
-          ref: 71982133df0f7eebe856080496b0ae3af1a55584 # v0.1.7
+          ref: f39f4877f52bcd57ddec8266049f29f25a79eb5d # v0.1.8
           path: evals-upstream
           persist-credentials: false
       - run: uv --directory evals-upstream sync --locked --python 3.13.13
+      - name: Synthetic portable outcome receipt bridge
+        run: evals-upstream/.venv/bin/python -m unittest discover -s tests -p test_portable_receipts.py -v
       - name: Offline trace validation
         run: |
           mkdir -p "$RUNNER_TEMP/fpl-empty-home"

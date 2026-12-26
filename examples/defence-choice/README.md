@@ -90,3 +90,40 @@ Only [trace-evidence.json](trace-evidence.json), which contains counts and
 manifest digests, is tracked. This is reproducible with the same input bytes
 and can be checked against a regenerated local evidence summary without
 redistributing match-level data.
+
+## Portable outcome-only receipt bridge
+
+For trusted local evidence generated above (also works with the
+[season-transfer experiment](../feedback-transfer/README.md)), adapt it using
+the original verifier's independently supplied file SHA-256. Use the locked
+ATIF-evals v0.1.8 environment, separate from any active collector:
+
+```sh
+git clone --branch v0.1.8 https://github.com/dramdass/atif-evals ../atif-evals-v0.1.8
+uv --directory ../atif-evals-v0.1.8 sync --locked --python 3.13.13
+python=../atif-evals-v0.1.8/.venv/bin/python
+"$python" examples/defence-choice/portable_receipts.py "$tmp/local" \
+  --legacy-receipt-sha256 "$trusted_legacy_digest" --out "$tmp/portable"
+```
+
+The adapter verifies the legacy receipt bytes, one-to-one decision and trace
+identity, and recomputes each reward using the existing
+`independent_reward` function. It creates new owner-only candidate copies
+with a stable decision ID and origin trace digest. The separately emitted
+portable receipt file labels selected clean sheet as passed and zero reward as
+failed. A trusted verifier/operator must communicate the portable receipt-file
+digest independently of the candidate channel; the adapter reports it locally.
+This binds content, not authenticity, and cannot prove that the original
+outcome facts came from an independent authority.
+
+```sh
+"$python" -m atif_evals join-decision-receipts "$tmp/portable/traces" \
+  --receipts "$tmp/portable/verifier-receipts.json" \
+  --receipt-sha256 "$trusted_portable_digest"
+```
+
+See [the Evals contract](https://github.com/dramdass/atif-evals/tree/v0.1.8/examples/decision-receipts).
+Analytics v0.3.5 exposes the same local join with `diagnose-receipts`.
+The report is aggregate-only and all captures are still partial, never eligible
+as full trajectories. No changes to the original immutable experiment artifacts,
+FPL rules, verifier or official-data rights boundary.
