@@ -83,7 +83,7 @@ or reward**. Each target result and deterministic proxy score is written to a
 separate local verifier receipt joined by trace SHA-256. These are retrospective
 decision records, not live model trajectories or a substitute for official FPL
 outcome evaluation. The files use owner-only permissions and are not committed.
-Validate the directory with ATIF-evals v0.1.10; the candidate capture is expressly
+Validate the directory with ATIF-evals v0.1.11; the candidate capture is expressly
 partial and must not be presented as a complete verifier-backed run.
 
 Only [trace-evidence.json](trace-evidence.json), which contains counts and
@@ -96,12 +96,12 @@ redistributing match-level data.
 For trusted local evidence generated above (also works with the
 [season-transfer experiment](../feedback-transfer/README.md)), adapt it using
 the original verifier's independently supplied file SHA-256. Use the locked
-ATIF-evals v0.1.10 environment, separate from any active collector:
+ATIF-evals v0.1.11 environment, separate from any active collector:
 
 ```sh
-git clone --branch v0.1.10 https://github.com/dramdass/atif-evals ../atif-evals-v0.1.10
-uv --directory ../atif-evals-v0.1.10 sync --locked --python 3.13.13
-python=../atif-evals-v0.1.10/.venv/bin/python
+git clone --branch v0.1.11 https://github.com/dramdass/atif-evals ../atif-evals-v0.1.11
+uv --directory ../atif-evals-v0.1.11 sync --locked --python 3.13.13
+python=../atif-evals-v0.1.11/.venv/bin/python
 "$python" examples/defence-choice/portable_receipts.py "$tmp/local" \
   --legacy-receipt-sha256 "$trusted_legacy_digest" --out "$tmp/portable"
 ```
@@ -123,7 +123,7 @@ outcome facts came from an independent authority.
   --receipt-sha256 "$trusted_portable_digest"
 ```
 
-See [the Evals contract](https://github.com/dramdass/atif-evals/tree/v0.1.10/examples/decision-receipts).
+See [the Evals contract](https://github.com/dramdass/atif-evals/tree/v0.1.11/examples/decision-receipts).
 Analytics v0.3.6 exposes the same local join with `diagnose-receipts`.
 The report is aggregate-only and all captures are still partial, never eligible
 as full trajectories. No changes to the original immutable experiment artifacts,

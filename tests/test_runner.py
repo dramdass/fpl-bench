@@ -135,3 +135,74 @@ print(json.dumps(r))'''
         with patch("fpl_bench.runner.subprocess.Popen",side_effect=subprocess.SubprocessError("preexec failed")):
             _,r=self.run_code("pass")
         self.assertEqual(r["status"],"launch_failed")
+
+    def test_command_validation_rejects_bare_string_and_invalid_sequences(self):
+        for bad_cmd in ("/usr/bin/true",[],(),[""],["python3"],[sys.executable,123],None):
+            with self.assertRaises(ValueError):
+                run_policy(V,"candidate",bad_cmd,1,trusted_local=True)
+        # Tuple command sequence with absolute executable is accepted.
+        p,r=run_policy(V,"candidate",(sys.executable,"-c",'import sys,json;json.load(sys.stdin);print(json.dumps({"schema":"fpl-policies/v1","policies":{"candidate":{}}}))'),2,trusted_local=True)
+        self.assertEqual(r["status"],"completed")
+        self.assertEqual(p["policies"]["candidate"],{})
+
+    def test_killpg_never_runs_after_reap_and_cleans_grandchildren(self):
+        import errno,signal,subprocess,time
+        from unittest.mock import patch
+        from fpl_bench import runner
+        # 1. On normal exit, killpg must be called BEFORE Popen.wait() reaps pid.
+        events=[]
+        real_killpg=os.killpg
+        real_wait=subprocess.Popen.wait
+        def spy_killpg(pgid,sig):
+            events.append("killpg")
+            return real_killpg(pgid,sig)
+        def spy_wait(self_proc,*a,**kw):
+            events.append("wait")
+            return real_wait(self_proc,*a,**kw)
+        with patch.object(runner.os,"killpg",side_effect=spy_killpg), patch.object(subprocess.Popen,"wait",spy_wait):
+            _,r=self.run_code('import sys,json;json.load(sys.stdin);print(json.dumps({"schema":"fpl-policies/v1","policies":{"candidate":{}}}))')
+        self.assertEqual(r["status"],"completed")
+        self.assertEqual(events,["killpg","wait"])
+        # 2. On timeout, killpg also runs BEFORE wait().
+        events.clear()
+        with patch.object(runner.os,"killpg",side_effect=spy_killpg), patch.object(subprocess.Popen,"wait",spy_wait):
+            _,r=self.run_code("import time;time.sleep(30)",timeout=0.1)
+        self.assertEqual(r["status"],"timeout")
+        self.assertEqual(events,["killpg","wait"])
+        # 3. Lingering grandchild in process group is terminated on normal exit.
+        with tempfile.TemporaryDirectory() as d:
+            pid_file=Path(d)/"gpid"
+            code=f'''import sys,json,subprocess
+from pathlib import Path
+json.load(sys.stdin)
+g=subprocess.Popen([sys.executable,"-c","import time;time.sleep(30)"])
+Path({str(pid_file)!r}).write_text(str(g.pid))
+print(json.dumps({{"schema":"fpl-policies/v1","policies":{{"candidate":{{}}}}}}))'''
+            _,r=self.run_code(code,timeout=2)
+            self.assertEqual(r["status"],"completed")
+            gpid=int(pid_file.read_text())
+            # Give the OS a brief moment to reap the SIGKILLed grandchild.
+            dead=False
+            for _ in range(20):
+                try:
+                    os.kill(gpid,0)
+                    time.sleep(0.02)
+                except ProcessLookupError:
+                    dead=True;break
+            if not dead:
+                try:os.kill(gpid,signal.SIGKILL)
+                except ProcessLookupError:pass
+            self.assertTrue(dead,"grandchild survived process group cleanup")
+        # 4. Fallback (ENOSYS on waitid): normal exit must NOT call killpg after wait().
+        events.clear()
+        def enosys(*a,**kw):raise OSError(errno.ENOSYS,"unsupported")
+        with patch.object(runner.os,"waitid",side_effect=enosys), patch.object(runner.os,"killpg",side_effect=spy_killpg), patch.object(subprocess.Popen,"wait",spy_wait):
+            _,r=self.run_code('import sys,json;json.load(sys.stdin);print(json.dumps({"schema":"fpl-policies/v1","policies":{"candidate":{}}}))')
+        self.assertEqual(r["status"],"completed")
+        self.assertEqual(events,["wait"])
+        # 5. Fallback (ENOSYS on waitid): timeout calls killpg BEFORE final reap wait().
+        events.clear()
+        with patch.object(runner.os,"waitid",side_effect=enosys), patch.object(runner.os,"killpg",side_effect=spy_killpg), patch.object(subprocess.Popen,"wait",spy_wait):
+            _,r=self.run_code("import time;time.sleep(30)",timeout=0.1)
+        self.assertEqual(r["status"],"timeout")
+        self.assertEqual(events,["wait","killpg","wait"])

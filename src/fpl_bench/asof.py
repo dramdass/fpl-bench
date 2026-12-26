@@ -47,8 +47,8 @@ def select(manifest_path,*,materialize=False):
         require(raw_hash==r["sha256"],"selected evidence bytes changed")
         # Identity/context is independently checked where the normalized
         # payload contains it. Players' season identity is asserted by manifest.
-        if kind=="rules":require(isinstance(value,dict) and value.get("season")==m["season"],"rules season mismatch")
-        if kind=="state":require(isinstance(value,dict) and value.get("gameweek")==m["gameweek"],"state gameweek mismatch")
+        if kind=="rules":require(isinstance(value,dict) and type(value.get("season")) is str and value["season"]==m["season"],"rules season mismatch")
+        if kind=="state":require(isinstance(value,dict) and type(value.get("gameweek")) is int and value["gameweek"]==m["gameweek"],"state gameweek mismatch")
         chosen[kind]={"id":r["id"],"observed_at":r["observed_at"],"available_at":r["available_at"],"source_revision":r["source_revision"],
                       "raw_sha256":raw_hash,"normalized_sha256":digest(value)}
         values[kind]=value

@@ -5,6 +5,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -33,7 +34,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: dramdass/atif-evals
-          ref: c794fe6533c1ec0f8a3262f7fa148bc73f90b9d2 # v0.1.10
+          ref: 02dc7c09d192bece48d83ede30735c143d575a7c # v0.1.11
           path: evals-upstream
           persist-credentials: false
       - run: uv --directory evals-upstream sync --locked --python 3.13.13
@@ -54,7 +55,7 @@ jobs:
           diff -u examples/historical-audit/aggregate-report.json "$RUNNER_TEMP/historical-report.json"
       - name: Reproduce held-out CC0 match proxy
         run: |
-          curl -fsS https://raw.githubusercontent.com/openfootball/football.json/d2e7f3a19cc33c927bc094a6206e6251475cfa20/2024-25/en.1.json -o "$RUNNER_TEMP/cc0-matches.json"
+          curl -fsS --proto '=https' --tlsv1.2 --max-time 60 https://raw.githubusercontent.com/openfootball/football.json/d2e7f3a19cc33c927bc094a6206e6251475cfa20/2024-25/en.1.json -o "$RUNNER_TEMP/cc0-matches.json"
           uv run --no-sync python examples/defence-choice/evaluate.py "$RUNNER_TEMP/cc0-matches.json" --sha256 c3d18f552d83382cd4b6b21127adbbfe38e7f8618ddc979fb5404f2df07d0a75 --out "$RUNNER_TEMP/proxy-report.json" --local-trace-dir "$RUNNER_TEMP/defence-local" --trace-evidence "$RUNNER_TEMP/proxy-trace-evidence.json"
           diff -u examples/defence-choice/aggregate-report.json "$RUNNER_TEMP/proxy-report.json"
           diff -u examples/defence-choice/trace-evidence.json "$RUNNER_TEMP/proxy-trace-evidence.json"
@@ -63,9 +64,9 @@ jobs:
       - name: Reproduce preregistered feedback transfer
         run: |
           for season in 2022-23 2023-24 2025-26; do
-            curl -fsS "https://raw.githubusercontent.com/openfootball/football.json/d2e7f3a19cc33c927bc094a6206e6251475cfa20/$season/en.1.json" -o "$RUNNER_TEMP/$season.json"
+            curl -fsS --proto '=https' --tlsv1.2 --max-time 60 "https://raw.githubusercontent.com/openfootball/football.json/d2e7f3a19cc33c927bc094a6206e6251475cfa20/$season/en.1.json" -o "$RUNNER_TEMP/$season.json"
           done
-          curl -fsS https://raw.githubusercontent.com/openfootball/england/cfb3b0c1c229263591b0cf8d6f95b5d8657d0c8d/2025-26/1-premierleague.txt -o "$RUNNER_TEMP/source.txt"
+          curl -fsS --proto '=https' --tlsv1.2 --max-time 60 https://raw.githubusercontent.com/openfootball/england/cfb3b0c1c229263591b0cf8d6f95b5d8657d0c8d/2025-26/1-premierleague.txt -o "$RUNNER_TEMP/source.txt"
           uv run --no-sync python examples/feedback-transfer/evaluate.py --train "$RUNNER_TEMP/2022-23.json" --validation "$RUNNER_TEMP/2023-24.json" --test "$RUNNER_TEMP/2025-26.json" --test-text "$RUNNER_TEMP/source.txt" --out "$RUNNER_TEMP/transfer-report.json" --local-trace-dir "$RUNNER_TEMP/transfer-local" --trace-evidence "$RUNNER_TEMP/transfer-evidence.json"
           diff -u examples/feedback-transfer/aggregate-report.json "$RUNNER_TEMP/transfer-report.json"
           diff -u examples/feedback-transfer/trace-evidence.json "$RUNNER_TEMP/transfer-evidence.json"

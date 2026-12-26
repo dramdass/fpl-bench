@@ -1,16 +1,36 @@
-import argparse,json
+import argparse,json,os
 from pathlib import Path
 from .replay import offer,digest,read
 from .verifier import evaluate,validate_candidates
 
+def _serialize_json(obj):
+    return (json.dumps(obj,sort_keys=True,indent=2,allow_nan=False)+"\n").encode("utf-8")
+
+def _write_bytes(path,payload):
+    p=Path(path)
+    p.parent.mkdir(parents=True,exist_ok=True)
+    flags=os.O_WRONLY|os.O_CREAT|os.O_EXCL|getattr(os,"O_NOFOLLOW",0)
+    fd=os.open(p,flags,0o666)
+    try:
+        with os.fdopen(fd,"wb") as f:
+            fd=None
+            f.write(payload)
+    except BaseException:
+        if fd is not None:
+            try:os.close(fd)
+            except OSError:pass
+        try:p.unlink()
+        except OSError:pass
+        raise
+
 def write(path,obj):
-    Path(path).parent.mkdir(parents=True,exist_ok=True)
-    with Path(path).open("x") as f:
-        json.dump(obj,f,sort_keys=True,indent=2,allow_nan=False);f.write("\n")
+    _write_bytes(path,_serialize_json(obj))
 
 def check_outputs(paths):
     seen=set()
     for path in paths:
+        if isinstance(path,str) and not path:
+            raise ValueError("output path must not be empty")
         p=Path(path)
         if p.exists() or p.is_symlink():
             raise FileExistsError(f"output already exists: {p}")
@@ -21,10 +41,11 @@ def check_outputs(paths):
 
 def write_all(items):
     check_outputs([path for path,_ in items])
+    serialized=[(path,_serialize_json(obj)) for path,obj in items]
     written=[]
     try:
-        for path,obj in items:
-            write(path,obj)
+        for path,payload in serialized:
+            _write_bytes(path,payload)
             written.append(Path(path))
     except BaseException:
         for p in reversed(written):
@@ -36,10 +57,10 @@ def build_trace(visible_path, candidates_path):
     visible,chosen=read(visible_path),read(candidates_path)
     validate_candidates(visible,chosen,allow_empty=False)
     return {"schema_version":"ATIF-v1.8","trajectory_id":"synthetic-"+digest(chosen)[:24],
-            "agent":{"name":"fpl-bench-fixture","version":"0.1.3"},
+            "agent":{"name":"fpl-bench-fixture","version":"0.1.4"},
             "extra":{"synthetic":True,"visible_sha256":digest(visible),"candidate_sha256":digest(chosen),"capture_kind":"decision-candidate-only","partial_capture":True},
             "steps":[{"step_id":1,"source":"user","message":"Compare legal actions from predeadline synthetic evidence."},
-                     {"step_id":2,"source":"agent","message":json.dumps(chosen,sort_keys=True)}]}
+                     {"step_id":2,"source":"agent","message":json.dumps(chosen,sort_keys=True,allow_nan=False)}]}
 
 def main():
     p=argparse.ArgumentParser()
@@ -58,9 +79,12 @@ def main():
     elif a.cmd=="verify": result=evaluate(a.visible,a.candidates,a.oracle)
     elif a.cmd=='asof-select':
         from .asof import select
-        outputs=[a.receipt]+([a.synthetic_visible_out] if a.synthetic_visible_out else [])
+        materialize=a.synthetic_visible_out is not None
+        if materialize and not a.synthetic_visible_out:
+            raise ValueError("synthetic visible output path must not be empty")
+        outputs=[a.receipt]+([a.synthetic_visible_out] if materialize else [])
         check_outputs(outputs)
-        receipt,visible=select(a.manifest,materialize=bool(a.synthetic_visible_out))
+        receipt,visible=select(a.manifest,materialize=materialize)
         items=([(a.synthetic_visible_out,visible)] if visible is not None else [])+[(a.receipt,receipt)]
         write_all(items);return
     elif a.cmd=='run-policy':
@@ -78,7 +102,10 @@ def main():
         result=submit(a.manifest,a.policies)
     elif a.cmd=='suite-trace':
         from .suite import traces
-        items=[(Path(a.out)/(trace['trajectory_id']+'.json'),trace) for trace in traces(a.manifest,a.submission)]
+        out_dir=Path(a.out)
+        if out_dir.is_symlink():
+            raise ValueError(f"output directory must not be a symlink: {out_dir}")
+        items=[(out_dir/(trace['trajectory_id']+'.json'),trace) for trace in traces(a.manifest,a.submission)]
         write_all(items)
         return
     elif a.cmd=='suite-score':

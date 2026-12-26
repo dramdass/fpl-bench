@@ -78,7 +78,7 @@ def traces(manifest, submission_path):
     for key,receipt in receipts(submitted,eligible):
         r=digest(receipt)
         yield {"schema_version":"ATIF-v1.8","trajectory_id":"synthetic-suite-"+r[:24],
-               "agent":{"name":"fpl-policy-receipt","version":"0.1.3"},
+               "agent":{"name":"fpl-policy-receipt","version":"0.1.4"},
                "extra":{"synthetic":True,"visible_sha256":key,"receipt_sha256":r,"submission_sha256":digest(submitted),
                         "partial_capture":True,"capture_kind":"decision-candidate-only"},
                "steps":[{"step_id":1,"source":"user","message":"Submit one policy action per predeadline observation."},

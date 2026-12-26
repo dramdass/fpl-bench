@@ -1,16 +1,16 @@
 """Evaluate only archive metadata; this command never resolves source blobs."""
 import json
-from datetime import datetime
 from pathlib import Path
+from fpl_bench.replay import read, time
 
 def audit(manifest):
-    if manifest["schema"]!="fpl-historical-metadata-audit/v1":
+    if not isinstance(manifest,dict) or manifest.get("schema")!="fpl-historical-metadata-audit/v1":
         raise ValueError("unsupported manifest")
     rows=[]
     for c in manifest["cases"]:
-        limit=datetime.fromisoformat(c["deadline"])
-        snap=datetime.fromisoformat(c["snapshot"]["last_commit_at"])
-        outcome=datetime.fromisoformat(c["outcome"]["last_commit_at"])
+        limit=time(c["deadline"])
+        snap=time(c["snapshot"]["last_commit_at"])
+        outcome=time(c["outcome"]["last_commit_at"])
         rows.append({"gameweek":c["gameweek"],"nominal_snapshot_before_deadline":snap<limit,
                      "nominal_lead_seconds":(limit-snap).total_seconds(),
                      "outcome_commit_after_deadline":outcome>limit,
@@ -22,4 +22,4 @@ def audit(manifest):
 
 if __name__=="__main__":
     p=Path(__file__).parent
-    print(json.dumps(audit(json.loads((p/"manifest.json").read_text())),indent=2,sort_keys=True))
+    print(json.dumps(audit(read(p/"manifest.json")),indent=2,sort_keys=True,allow_nan=False))

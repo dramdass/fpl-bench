@@ -287,3 +287,90 @@ class HardeningValidationTests(unittest.TestCase):
         self.assertNotEqual(proc.returncode,0)
         self.assertFalse(same_rp.exists())
         self.assertFalse(marker.exists())
+
+    def test_cli_write_and_write_all_pre_serialize_and_clean_rollback(self):
+        import os
+        from unittest.mock import patch
+        from fpl_bench.cli import write, write_all
+        # NaN fails in memory before creating parent directory or file.
+        nested=self.dir/"never-created"/"out.json"
+        with self.assertRaises(ValueError):
+            write(nested,{"bad":float("nan")})
+        self.assertFalse(nested.exists())
+        self.assertFalse(nested.parent.exists())
+        # write_all pre-serializes all items before writing item 1.
+        p1,p2=self.dir/"a.json",self.dir/"b.json"
+        with self.assertRaises(ValueError):
+            write_all([(p1,{"ok":1}),(p2,{"bad":float("nan")})])
+        self.assertFalse(p1.exists())
+        self.assertFalse(p2.exists())
+        # Mid-write OSError unlinks the failing file AND rolls back earlier files.
+        real_fdopen=os.fdopen
+        calls={"n":0}
+        class FailingFile:
+            def __init__(self,f):self._f=f
+            def __enter__(self):return self
+            def __exit__(self,*a):return self._f.__exit__(*a)
+            def write(self,data):raise OSError("simulated disk full")
+        def fail_second(fd,mode,*a,**kw):
+            calls["n"]+=1
+            f=real_fdopen(fd,mode,*a,**kw)
+            return FailingFile(f) if calls["n"]==2 else f
+        with patch("fpl_bench.cli.os.fdopen",side_effect=fail_second):
+            with self.assertRaises(OSError):
+                write_all([(p1,{"ok":1}),(p2,{"ok":2})])
+        self.assertFalse(p1.exists())
+        self.assertFalse(p2.exists())
+        # Dangling symlink rejected by write() without creating target.
+        target=self.dir/"symlink-target.json"
+        link=self.dir/"dangling.json"
+        link.symlink_to(target)
+        with self.assertRaises(OSError):
+            write(link,{"ok":1})
+        self.assertFalse(target.exists())
+
+    def test_cli_suite_trace_symlink_and_asof_empty_visible_out(self):
+        import subprocess,sys
+        from fpl_bench.suite import submit
+        suite_manifest=ROOT/"fixtures/suite/visible/manifest.json"
+        policies=ROOT/"fixtures/suite/visible/policies.json"
+        sub=self.write("sub.json",submit(suite_manifest,policies))
+        # Symlink to existing dir rejected.
+        real_dir=self.dir/"real-traces";real_dir.mkdir()
+        link_dir=self.dir/"link-traces";link_dir.symlink_to(real_dir)
+        proc=subprocess.run([sys.executable,"-m","fpl_bench","suite-trace",str(suite_manifest),str(sub),str(link_dir)],capture_output=True,text=True)
+        self.assertNotEqual(proc.returncode,0)
+        self.assertEqual(list(real_dir.iterdir()),[])
+        # Dangling symlink dir rejected.
+        dangling_target=self.dir/"missing-traces"
+        dangling_link=self.dir/"dangling-traces";dangling_link.symlink_to(dangling_target)
+        proc=subprocess.run([sys.executable,"-m","fpl_bench","suite-trace",str(suite_manifest),str(sub),str(dangling_link)],capture_output=True,text=True)
+        self.assertNotEqual(proc.returncode,0)
+        self.assertFalse(dangling_target.exists())
+        # asof-select with --synthetic-visible-out "" must fail and not write receipt.
+        asof_manifest=ROOT/"fixtures/asof/manifest.json"
+        receipt=self.dir/"asof-receipt.json"
+        proc=subprocess.run([sys.executable,"-m","fpl_bench","asof-select",str(asof_manifest),str(receipt),"--synthetic-visible-out",""],capture_output=True,text=True)
+        self.assertNotEqual(proc.returncode,0)
+        self.assertFalse(receipt.exists())
+
+    def test_verifier_outcome_points_and_minutes_bounds(self):
+        from copy import deepcopy
+        from fpl_bench.verifier import validate_outcome
+        doc=read(V);base=read(O)
+        # Boundary values accepted.
+        for pts,mins in ((1000,90),(-1000,90),(0,1000),(0,0)):
+            o=deepcopy(base)
+            o["scores"][0].update(points=pts,minutes=mins,appeared=mins>0 or pts!=0,carded=False)
+            self.assertEqual(len(validate_outcome(doc,o)),len(base["scores"]))
+        # Out-of-range or boolean values rejected.
+        for bad in (
+            {"points":1001,"minutes":90,"appeared":True,"carded":False},
+            {"points":-1001,"minutes":90,"appeared":True,"carded":False},
+            {"points":0,"minutes":1001,"appeared":True,"carded":False},
+            {"points":0,"minutes":-1,"appeared":False,"carded":False},
+            {"points":True,"minutes":90,"appeared":True,"carded":False},
+            {"points":0,"minutes":False,"appeared":False,"carded":False},
+        ):
+            o=deepcopy(base);o["scores"][0].update(bad)
+            with self.assertRaises(ValueError):validate_outcome(doc,o)

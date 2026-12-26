@@ -55,3 +55,22 @@ class AsofTests(unittest.TestCase):
         _,v=select(self.manifest,materialize=True)
         v["evidence"][0]["available_at"]=v["deadline"]
         with self.assertRaisesRegex(ValueError,"deadline"):parse_visible(v)
+    def test_state_gameweek_requires_strict_int_without_materialize(self):
+        from hashlib import sha256
+        for bad_gw in (True, 1.0):
+            shutil.copy(ROOT/"asof/manifest.json",self.manifest)
+            shutil.copy(ROOT/"asof/state.json",self.d/"state.json")
+            state=read(self.d/"state.json");state["gameweek"]=bad_gw
+            raw=(json.dumps(state)+"\n").encode()
+            (self.d/"state.json").write_bytes(raw)
+            digest_hex=sha256(raw).hexdigest()
+            def edit(m):
+                m["gameweek"]=1
+                for r in m["records"]:
+                    if r["gameweek"]==10:
+                        r["gameweek"]=1
+                    if r["id"]=="state-latest":
+                        r["sha256"]=digest_hex
+            self.change(edit)
+            with self.assertRaisesRegex(ValueError,"state gameweek mismatch"):
+                select(self.manifest,materialize=False)

@@ -145,7 +145,7 @@ time; real ingest needs trusted timestamps and append-only capture.
 
 The ATIF-v1.8 trace is explicitly marked partial (candidate decisions only).
 No outcome is embedded and no ATIF-v2 schema is claimed. Validate with the
-public pinned ATIF-evals v0.1.10. The independent replay report is separate;
+public pinned ATIF-evals v0.1.11. The independent replay report is separate;
 do not substitute the decision trace for ground truth.
 
 ## Implemented rules and limitations

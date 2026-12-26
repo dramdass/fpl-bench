@@ -17,7 +17,7 @@ class PortableReceiptTests(unittest.TestCase):
         try:
             from atif_evals.receipts import join,open_directory
         except ImportError:
-            self.skipTest("requires ATIF Evals v0.1.10")
+            self.skipTest("requires ATIF Evals v0.1.11")
         spec=importlib.util.spec_from_file_location("receipt_adapter",script)
         adapter=importlib.util.module_from_spec(spec)
         spec.loader.exec_module(adapter)

@@ -72,7 +72,7 @@ def _validate_outcome_for(doc, players, outcome):
     scores={}
     require(isinstance(outcome["scores"],list) and len(outcome["scores"])==len(players),"incomplete outcome coverage")
     for r in outcome["scores"]:
-        require(isinstance(r,dict) and set(r)=={"id","points","minutes","appeared","carded"} and isinstance(r["id"],str) and r["id"] not in scores and r["id"] in players and type(r["points"]) is int and type(r["minutes"]) is int and r["minutes"]>=0 and type(r["appeared"]) is bool and type(r["carded"]) is bool and (r["minutes"]==0 or r["appeared"]) and (r["points"]==0 or participated(r)),"invalid/duplicate outcome")
+        require(isinstance(r,dict) and set(r)=={"id","points","minutes","appeared","carded"} and isinstance(r["id"],str) and r["id"] not in scores and r["id"] in players and type(r["points"]) is int and -1000<=r["points"]<=1000 and type(r["minutes"]) is int and 0<=r["minutes"]<=1000 and type(r["appeared"]) is bool and type(r["carded"]) is bool and (r["minutes"]==0 or r["appeared"]) and (r["points"]==0 or participated(r)),"invalid/duplicate outcome")
         scores[r["id"]]=r
     require(set(scores)==set(players),"incomplete outcome coverage")
     return scores

@@ -31,3 +31,35 @@ class PromotionTests(TestCase):
             p=Path(d)/"test.json";p.write_text('{"matches":[]}')
             with self.assertRaisesRegex(ValueError,"preregistered"):
                 promotion.load(p,"validation")
+
+    def test_cli_prechecks_existing_and_symlink_outputs_before_loading(self):
+        import subprocess
+        script=path/"promotion_gate.py"
+        with TemporaryDirectory() as d:
+            root=Path(d)
+            missing=root/"missing.json"
+            existing=root/"existing.json";existing.write_text('{"keep":true}\n')
+            proc=subprocess.run([sys.executable,str(script),"--train",str(missing),"--validation",str(missing),"--out",str(existing)],capture_output=True,text=True)
+            self.assertNotEqual(proc.returncode,0)
+            self.assertIn("FileExistsError",proc.stderr)
+            self.assertEqual(existing.read_text(),'{"keep":true}\n')
+            target=root/"target.json"
+            link=root/"out-link.json";link.symlink_to(target)
+            proc=subprocess.run([sys.executable,str(script),"--train",str(missing),"--validation",str(missing),"--out",str(link)],capture_output=True,text=True)
+            self.assertNotEqual(proc.returncode,0)
+            self.assertIn("FileExistsError",proc.stderr)
+            self.assertFalse(target.exists())
+
+    def test_historical_audit_uses_strict_replay_time_and_matches_report(self):
+        import json,subprocess
+        audit_dir=Path(__file__).resolve().parents[1]/"examples/historical-audit"
+        spec=importlib.util.spec_from_file_location("historical_audit",audit_dir/"audit.py")
+        mod=importlib.util.module_from_spec(spec);spec.loader.exec_module(mod)
+        # Reject naive timestamp (requires timezone-aware fpl_bench.replay.time).
+        manifest=json.loads((audit_dir/"manifest.json").read_text())
+        manifest["cases"][0]["deadline"]="2025-05-10T12:30:00"
+        with self.assertRaisesRegex(ValueError,"timezone"):
+            mod.audit(manifest)
+        # CLI output matches pinned aggregate-report.json byte-for-byte.
+        proc=subprocess.run([sys.executable,str(audit_dir/"audit.py")],capture_output=True,text=True,check=True)
+        self.assertEqual(proc.stdout,(audit_dir/"aggregate-report.json").read_text())
