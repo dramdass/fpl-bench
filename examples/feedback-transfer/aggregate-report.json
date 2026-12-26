@@ -1,0 +1,244 @@
+{
+  "claim": "retrospective verified-label association, team proxy not official FPL or LLM learning",
+  "fitted_rules": {
+    "misaligned-feedback": {
+      "-5": {
+        "label_sum": 0,
+        "n": 0
+      },
+      "-4": {
+        "label_sum": -1,
+        "n": 1
+      },
+      "-3": {
+        "label_sum": 0,
+        "n": 10
+      },
+      "-2": {
+        "label_sum": 0,
+        "n": 32
+      },
+      "-1": {
+        "label_sum": -14,
+        "n": 68
+      },
+      "0": {
+        "label_sum": -15,
+        "n": 103
+      },
+      "1": {
+        "label_sum": -9,
+        "n": 62
+      },
+      "2": {
+        "label_sum": -2,
+        "n": 38
+      },
+      "3": {
+        "label_sum": -1,
+        "n": 10
+      },
+      "4": {
+        "label_sum": 0,
+        "n": 6
+      },
+      "5": {
+        "label_sum": 0,
+        "n": 0
+      }
+    },
+    "verified-feedback": {
+      "-5": {
+        "label_sum": 0,
+        "n": 0
+      },
+      "-4": {
+        "label_sum": 0,
+        "n": 1
+      },
+      "-3": {
+        "label_sum": -3,
+        "n": 10
+      },
+      "-2": {
+        "label_sum": -6,
+        "n": 32
+      },
+      "-1": {
+        "label_sum": 3,
+        "n": 68
+      },
+      "0": {
+        "label_sum": -24,
+        "n": 103
+      },
+      "1": {
+        "label_sum": -6,
+        "n": 62
+      },
+      "2": {
+        "label_sum": -5,
+        "n": 38
+      },
+      "3": {
+        "label_sum": 0,
+        "n": 10
+      },
+      "4": {
+        "label_sum": -1,
+        "n": 6
+      },
+      "5": {
+        "label_sum": 0,
+        "n": 0
+      }
+    }
+  },
+  "schema": "defence-feedback-transfer/v1",
+  "source_revision": "d2e7f3a19cc33c927bc094a6206e6251475cfa20",
+  "sources": {
+    "test": {
+      "blob_sha1": "41e223ee5954e6b634beb4bc70d7188b3183c665",
+      "corroborated_short_scores": 27,
+      "season": "2025-26",
+      "sha256": "d6070bdf731546ccf97767f062e8af4bd26dd309dee69f6092025bf9c78f43c1"
+    },
+    "train": {
+      "blob_sha1": "0b6230e60d8cd7402810a5f515f6762d8b385b74",
+      "corroborated_short_scores": 0,
+      "season": "2022-23",
+      "sha256": "8d09f0f9846981626cdfec48903e1f21e7c79aabe6f92535c9e092e8e79b808b"
+    },
+    "validation": {
+      "blob_sha1": "f62b11dfaf06cffd1236c2777caebb880a0cfea1",
+      "corroborated_short_scores": 0,
+      "season": "2023-24",
+      "sha256": "03e13eafbf78dfe00d7e89dd3bf6643986eb6e8fd86c7664aeb8c5bc0bed88d0"
+    }
+  },
+  "test": {
+    "contrasts": {
+      "verified-feedback minus home": {
+        "disagreements": 79,
+        "mean_difference": -0.10909090909090909,
+        "paired_cluster_bootstrap_95": [
+          -0.21818181818181817,
+          0.0
+        ]
+      },
+      "verified-feedback minus misaligned-feedback": {
+        "disagreements": 79,
+        "mean_difference": -0.10909090909090909,
+        "paired_cluster_bootstrap_95": [
+          -0.21818181818181817,
+          0.0
+        ]
+      },
+      "verified-feedback minus prior-rate": {
+        "disagreements": 199,
+        "mean_difference": -0.14545454545454545,
+        "paired_cluster_bootstrap_95": [
+          -0.3393939393939394,
+          0.048484848484848485
+        ]
+      }
+    },
+    "excluded": 50,
+    "matchday_clusters": 33,
+    "matched": 330,
+    "policies": {
+      "home": {
+        "away_choices": 0,
+        "mean": 1.0666666666666667,
+        "points": 352,
+        "zero_reward": 242
+      },
+      "misaligned-feedback": {
+        "away_choices": 0,
+        "mean": 1.0666666666666667,
+        "points": 352,
+        "zero_reward": 242
+      },
+      "prior-rate": {
+        "away_choices": 120,
+        "mean": 1.103030303030303,
+        "points": 364,
+        "zero_reward": 239
+      },
+      "verified-feedback": {
+        "away_choices": 79,
+        "mean": 0.9575757575757575,
+        "points": 316,
+        "zero_reward": 251
+      }
+    },
+    "total": 380
+  },
+  "test_text_source": {
+    "blob_sha1": "918adf1c0af4f613c73530cb528ab0df72461cfb",
+    "revision": "cfb3b0c1c229263591b0cf8d6f95b5d8657d0c8d"
+  },
+  "train": {
+    "excluded": 50,
+    "matched": 330,
+    "total": 380
+  },
+  "validation": {
+    "contrasts": {
+      "verified-feedback minus home": {
+        "disagreements": 74,
+        "mean_difference": -0.0486322188449848,
+        "paired_cluster_bootstrap_95": [
+          -0.15894039735099338,
+          0.058823529411764705
+        ]
+      },
+      "verified-feedback minus misaligned-feedback": {
+        "disagreements": 74,
+        "mean_difference": -0.0486322188449848,
+        "paired_cluster_bootstrap_95": [
+          -0.15894039735099338,
+          0.058823529411764705
+        ]
+      },
+      "verified-feedback minus prior-rate": {
+        "disagreements": 183,
+        "mean_difference": -0.0121580547112462,
+        "paired_cluster_bootstrap_95": [
+          -0.20923076923076922,
+          0.17391304347826086
+        ]
+      }
+    },
+    "excluded": 51,
+    "matchday_clusters": 34,
+    "matched": 329,
+    "policies": {
+      "home": {
+        "away_choices": 0,
+        "mean": 0.9726443768996961,
+        "points": 320,
+        "zero_reward": 249
+      },
+      "misaligned-feedback": {
+        "away_choices": 0,
+        "mean": 0.9726443768996961,
+        "points": 320,
+        "zero_reward": 249
+      },
+      "prior-rate": {
+        "away_choices": 109,
+        "mean": 0.9361702127659575,
+        "points": 308,
+        "zero_reward": 252
+      },
+      "verified-feedback": {
+        "away_choices": 74,
+        "mean": 0.9240121580547113,
+        "points": 304,
+        "zero_reward": 253
+      }
+    },
+    "total": 380
+  }
+}

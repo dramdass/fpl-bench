@@ -1,0 +1,8 @@
+{
+  "candidate_traces": 1320,
+  "claim": "local retrospective candidate traces, separate deterministic team-proxy outcomes; not official FPL parity",
+  "schema": "defence-choice-local-evidence-summary/v1",
+  "trace_manifest_sha256": "209c808d234b1539dedf362e75cbdcdb2ab885aa461b9fee05e8f3442ff3bb0f",
+  "verifier_manifest_sha256": "79df21a7f2716ad956fa2aca5428cfa06348a4f27b55788dae41f445ca72234b",
+  "verifier_outcomes": 1320
+}

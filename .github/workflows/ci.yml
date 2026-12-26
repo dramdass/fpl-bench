@@ -57,3 +57,14 @@ jobs:
           diff -u examples/defence-choice/aggregate-report.json "$RUNNER_TEMP/proxy-report.json"
           diff -u examples/defence-choice/trace-evidence.json "$RUNNER_TEMP/proxy-trace-evidence.json"
           sudo unshare --net -- env -i HOME="$RUNNER_TEMP/fpl-empty-home" PATH=/usr/bin:/bin "$PWD/evals-upstream/.venv/bin/python" -m atif_evals validate "$RUNNER_TEMP/defence-local/traces"
+
+      - name: Reproduce preregistered feedback transfer
+        run: |
+          for season in 2022-23 2023-24 2025-26; do
+            curl -fsS "https://raw.githubusercontent.com/openfootball/football.json/d2e7f3a19cc33c927bc094a6206e6251475cfa20/$season/en.1.json" -o "$RUNNER_TEMP/$season.json"
+          done
+          curl -fsS https://raw.githubusercontent.com/openfootball/england/cfb3b0c1c229263591b0cf8d6f95b5d8657d0c8d/2025-26/1-premierleague.txt -o "$RUNNER_TEMP/source.txt"
+          uv run --no-sync python examples/feedback-transfer/evaluate.py --train "$RUNNER_TEMP/2022-23.json" --validation "$RUNNER_TEMP/2023-24.json" --test "$RUNNER_TEMP/2025-26.json" --test-text "$RUNNER_TEMP/source.txt" --out "$RUNNER_TEMP/transfer-report.json" --local-trace-dir "$RUNNER_TEMP/transfer-local" --trace-evidence "$RUNNER_TEMP/transfer-evidence.json"
+          diff -u examples/feedback-transfer/aggregate-report.json "$RUNNER_TEMP/transfer-report.json"
+          diff -u examples/feedback-transfer/trace-evidence.json "$RUNNER_TEMP/transfer-evidence.json"
+          sudo unshare --net -- env -i HOME="$RUNNER_TEMP/fpl-empty-home" PATH=/usr/bin:/bin "$PWD/evals-upstream/.venv/bin/python" -m atif_evals validate "$RUNNER_TEMP/transfer-local/traces"

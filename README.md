@@ -307,3 +307,9 @@ environment. The present single-gameweek contextual task comes first.
 A sequential season gym needs historical state-transition parity, including
 chip and price rules, and an isolated agent boundary. Hypothetical simulator
 rollouts may guide search but never substitute for independent outcome labels.
+
+[Verified-feedback transfer experiment](examples/feedback-transfer/README.md):
+a pre-registered cross-season comparison on a real CC0 team-level clean-sheet
+proxy. The learned rule underperformed both fixed baselines on 330 held-out
+fixtures. This negative result is retained, not tuned away; it is not official
+FPL or an LLM self-improvement test.
