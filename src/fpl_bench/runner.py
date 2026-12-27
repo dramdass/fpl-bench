@@ -208,7 +208,7 @@ def run_policy(manifest, name, command, timeout, *, trusted_local=False):
     require(
         isinstance(command,(list,tuple))
         and bool(command)
-        and all(isinstance(arg,str) for arg in command)
+        and all(isinstance(arg,str) and "\x00" not in arg for arg in command)
         and bool(command[0])
         and Path(command[0]).is_absolute(),
         "candidate executable must be an absolute command sequence",

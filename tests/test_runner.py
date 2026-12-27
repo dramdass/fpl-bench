@@ -137,7 +137,17 @@ print(json.dumps(r))'''
         self.assertEqual(r["status"],"launch_failed")
 
     def test_command_validation_rejects_bare_string_and_invalid_sequences(self):
-        for bad_cmd in ("/usr/bin/true",[],(),[""],["python3"],[sys.executable,123],None):
+        for bad_cmd in (
+            "/usr/bin/true",
+            [],
+            (),
+            [""],
+            ["python3"],
+            [sys.executable, 123],
+            None,
+            [sys.executable + "\x00extra"],
+            [sys.executable, "-c", "pass\x00evil"],
+        ):
             with self.assertRaises(ValueError):
                 run_policy(V,"candidate",bad_cmd,1,trusted_local=True)
         # Tuple command sequence with absolute executable is accepted.

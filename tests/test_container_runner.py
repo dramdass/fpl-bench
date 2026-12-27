@@ -676,6 +676,21 @@ class ContainerRunnerUnitTests(unittest.TestCase):
         ).stdout.strip()
         self.assertEqual(leftover, "")
 
+    def test_dockerfile_policy_pins_base_image_digest(self):
+        import re
+
+        dockerfile = Path(__file__).resolve().parents[1] / "docker" / "Dockerfile.policy"
+        from_lines = [
+            line.strip()
+            for line in dockerfile.read_text(encoding="utf-8").splitlines()
+            if line.strip().upper().startswith("FROM ")
+        ]
+        self.assertEqual(len(from_lines), 1)
+        self.assertRegex(
+            from_lines[0],
+            r"^FROM python:3\.13-slim@sha256:[0-9a-f]{64}$",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
