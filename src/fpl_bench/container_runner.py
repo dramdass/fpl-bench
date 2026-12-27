@@ -49,6 +49,8 @@ _IMAGE_REF_RE = re.compile(
     r"(?:@sha256:[0-9a-f]{64})?\Z"
 )
 _RM_TIMEOUT_SECONDS = 15
+_THREAD_JOIN_TIMEOUT_SECONDS = 2.0
+_FINALLY_JOIN_TIMEOUT_SECONDS = 1.0
 
 
 def validate_image_ref(image: str) -> str:
@@ -92,6 +94,7 @@ def build_container_argv(
         runtime_bin,
         "run",
         "--rm",
+        "--pull=never",
         "--init",
         "--name",
         container_name,
@@ -119,6 +122,18 @@ def build_container_argv(
         image,
         *command,
     ]
+
+
+def _kill_and_reap(process: subprocess.Popen) -> None:
+    if process.poll() is None:
+        try:
+            process.kill()
+        except OSError:
+            pass
+        try:
+            process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            pass
 
 
 def _force_remove_container(runtime_bin: str, container_name: str) -> None:
@@ -229,7 +244,7 @@ def run_policy_container(
     process: subprocess.Popen | None = None
     timed_out = False
     output_exceeded = threading.Event()
-    rm_executed = False
+    reader_stalled = False
     stdout_buf = bytearray()
     stderr_buf = bytearray()
     threads: list[threading.Thread] = []
@@ -273,24 +288,24 @@ def run_policy_container(
             time.sleep(min(0.01, remaining))
 
         if timed_out or output_exceeded.is_set() or process.poll() is None:
+            _kill_and_reap(process)
             _force_remove_container(runtime_bin, container_name)
-            rm_executed = True
-            if process.poll() is None:
-                try:
-                    process.kill()
-                except OSError:
-                    pass
-                try:
-                    process.wait(timeout=5)
-                except subprocess.TimeoutExpired:
-                    pass
 
         for t in threads:
-            t.join(timeout=2.0)
+            t.join(timeout=_THREAD_JOIN_TIMEOUT_SECONDS)
+
+        reader_stalled = t_out.is_alive() or t_err.is_alive()
+        if reader_stalled:
+            _kill_and_reap(process)
+            _force_remove_container(runtime_bin, container_name)
 
         if timed_out:
             status = "timeout"
-        elif output_exceeded.is_set() or len(stdout_buf) > MAX_JSON_BYTES or len(stderr_buf) > MAX_JSON_BYTES:
+        elif output_exceeded.is_set():
+            status = "output_limit"
+        elif reader_stalled:
+            status = "timeout"
+        elif len(stdout_buf) > MAX_JSON_BYTES or len(stderr_buf) > MAX_JSON_BYTES:
             status = "output_limit"
         elif process.returncode != 0:
             status = "nonzero_exit"
@@ -321,22 +336,19 @@ def run_policy_container(
         status = "launch_failed"
     finally:
         still_running = process is not None and process.poll() is None
-        if runtime_bin is not None and not rm_executed and (
-            timed_out or output_exceeded.is_set() or still_running or (process is not None and process.returncode != 0)
+        if still_running and process is not None:
+            _kill_and_reap(process)
+        if runtime_bin is not None and (
+            timed_out
+            or output_exceeded.is_set()
+            or reader_stalled
+            or still_running
+            or (process is not None and process.returncode != 0)
         ):
             _force_remove_container(runtime_bin, container_name)
-        if still_running and process is not None:
-            try:
-                process.kill()
-            except OSError:
-                pass
-            try:
-                process.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                pass
         for t in threads:
             if t.is_alive():
-                t.join(timeout=1.0)
+                t.join(timeout=_FINALLY_JOIN_TIMEOUT_SECONDS)
 
     report = {
         "schema": "fpl-policy-run/v1",

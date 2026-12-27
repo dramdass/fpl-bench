@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -134,6 +135,7 @@ class ContainerRunnerUnitTests(unittest.TestCase):
         self.assertEqual(argv[1], "run")
         for expected_flag in (
             "--rm",
+            "--pull=never",
             "--init",
             "--interactive",
             "--network=none",
@@ -293,8 +295,8 @@ class ContainerRunnerUnitTests(unittest.TestCase):
 
         self.assertEqual(report["status"], "timeout")
         self.assertEqual(policy["policies"]["cand"], {})
-        self.assertEqual(len(rm_calls), 1)
-        self.assertEqual(rm_calls[0][:3], ["/usr/local/bin/docker", "rm", "-f"])
+        self.assertGreaterEqual(len(rm_calls), 1)
+        self.assertTrue(all(c[:3] == ["/usr/local/bin/docker", "rm", "-f"] for c in rm_calls))
         self.assertRegex(rm_calls[0][3], r"^fpl-policy-[0-9a-f]{16}$")
 
         # 2. Oversized stdout -> output_limit + forced `docker rm -f`
@@ -308,8 +310,8 @@ class ContainerRunnerUnitTests(unittest.TestCase):
             policy, report = cr.run_policy_container(V, "cand", "fpl-policy:local", ["python3"], 2)
         self.assertEqual(report["status"], "output_limit")
         self.assertEqual(policy["policies"]["cand"], {})
-        self.assertEqual(len(rm_calls), 1)
-        self.assertEqual(rm_calls[0][:3], ["/usr/local/bin/docker", "rm", "-f"])
+        self.assertGreaterEqual(len(rm_calls), 1)
+        self.assertTrue(all(c[:3] == ["/usr/local/bin/docker", "rm", "-f"] for c in rm_calls))
 
         # 3. Oversized stderr -> output_limit + forced `docker rm -f`
         rm_calls.clear()
@@ -320,7 +322,7 @@ class ContainerRunnerUnitTests(unittest.TestCase):
         ):
             policy, report = cr.run_policy_container(V, "cand", "fpl-policy:local", ["python3"], 2)
         self.assertEqual(report["status"], "output_limit")
-        self.assertEqual(len(rm_calls), 1)
+        self.assertGreaterEqual(len(rm_calls), 1)
 
         # 4. Deep nested action complexity bomb -> output_limit
         obs_key = next(iter(visible_bundle(V)["observations"]))
@@ -360,6 +362,131 @@ class ContainerRunnerUnitTests(unittest.TestCase):
                 policy, report = cr.run_policy_container(V, "cand", "fpl-policy:local", ["python3"], 2)
             self.assertEqual(report["status"], expected)
             self.assertEqual(policy["policies"]["cand"], {})
+
+    def test_teardown_kills_and_reaps_before_rm_and_finally_always_removes(self):
+        class _OrderedPopen(_FakePopen):
+            def __init__(self, events: list[str], **kwargs):
+                super().__init__(**kwargs)
+                self._events = events
+
+            def kill(self):
+                self._events.append("kill")
+                super().kill()
+
+            def wait(self, timeout=None):
+                self._events.append("wait")
+                return super().wait(timeout=timeout)
+
+        # 1. Timeout: kill + wait must precede rm -f, and finally must still run rm -f.
+        events: list[str] = []
+
+        def record_rm(cmd, **kwargs):
+            events.append("rm")
+            return subprocess.CompletedProcess(cmd, 0)
+
+        with (
+            mock.patch.object(cr.shutil, "which", return_value="/usr/local/bin/docker"),
+            mock.patch.object(cr.subprocess, "Popen", return_value=_OrderedPopen(events, hang=True)),
+            mock.patch.object(cr.subprocess, "run", side_effect=record_rm),
+        ):
+            _, report = cr.run_policy_container(V, "cand", "fpl-policy:local", ["sleep", "60"], 0.05)
+        self.assertEqual(report["status"], "timeout")
+        self.assertEqual(events, ["kill", "wait", "rm", "rm"])
+
+        # 2. Output overflow: kill + wait must precede rm -f, and finally must still run rm -f.
+        events.clear()
+        oversized = b"x" * (MAX_JSON_BYTES + 128)
+        with (
+            mock.patch.object(cr.shutil, "which", return_value="/usr/local/bin/docker"),
+            mock.patch.object(
+                cr.subprocess,
+                "Popen",
+                return_value=_OrderedPopen(events, stdout_bytes=oversized, hang=True),
+            ),
+            mock.patch.object(cr.subprocess, "run", side_effect=record_rm),
+        ):
+            _, report = cr.run_policy_container(V, "cand", "fpl-policy:local", ["python3"], 2)
+        self.assertEqual(report["status"], "output_limit")
+        self.assertEqual(events, ["kill", "wait", "rm", "rm"])
+
+        # 3. Non-zero exit: finally still force-removes the container.
+        events.clear()
+        with (
+            mock.patch.object(cr.shutil, "which", return_value="/usr/local/bin/docker"),
+            mock.patch.object(cr.subprocess, "Popen", return_value=_OrderedPopen(events, returncode=3)),
+            mock.patch.object(cr.subprocess, "run", side_effect=record_rm),
+        ):
+            _, report = cr.run_policy_container(V, "cand", "fpl-policy:local", ["false"], 2)
+        self.assertEqual(report["status"], "nonzero_exit")
+        self.assertEqual(events, ["rm"])
+
+    def test_stalled_reader_thread_force_removes_and_fails_closed(self):
+        class _BlockingPipe:
+            def __init__(self, release: threading.Event, payload: bytes = b""):
+                self._release = release
+                self._payload = payload
+                self._sent = False
+
+            def read(self, size: int = -1) -> bytes:
+                self._release.wait(timeout=5.0)
+                if self._sent:
+                    return b""
+                self._sent = True
+                return self._payload
+
+            def close(self) -> None:
+                pass
+
+        # Case 1: process exits 0, but stdout reader stays alive past join -> fail closed as timeout without reading buffer.
+        release1 = threading.Event()
+        rm_calls: list[list[str]] = []
+        valid_out = json.dumps({"schema": "fpl-policies/v1", "policies": {"cand": {}}}).encode()
+
+        def fake_run(cmd, **kwargs):
+            rm_calls.append(list(cmd))
+            return subprocess.CompletedProcess(cmd, 0)
+
+        proc1 = _FakePopen(returncode=0)
+        proc1.stdout = _BlockingPipe(release1, payload=valid_out)  # type: ignore[assignment]
+        try:
+            with (
+                mock.patch.object(cr, "_THREAD_JOIN_TIMEOUT_SECONDS", 0.05),
+                mock.patch.object(cr, "_FINALLY_JOIN_TIMEOUT_SECONDS", 0.02),
+                mock.patch.object(cr.shutil, "which", return_value="/usr/local/bin/docker"),
+                mock.patch.object(cr.subprocess, "Popen", return_value=proc1),
+                mock.patch.object(cr.subprocess, "run", side_effect=fake_run),
+                mock.patch.object(cr, "load_json_bytes", side_effect=AssertionError("must not read live buffer")),
+            ):
+                policy, report = cr.run_policy_container(V, "cand", "fpl-policy:local", ["python3"], 2)
+        finally:
+            release1.set()
+
+        self.assertEqual(report["status"], "timeout")
+        self.assertEqual(policy["policies"]["cand"], {})
+        self.assertGreaterEqual(len(rm_calls), 1)
+        self.assertTrue(all(c[:3] == ["/usr/local/bin/docker", "rm", "-f"] for c in rm_calls))
+
+        # Case 2: stdout reader stalled while stderr exceeded limit -> fail closed as output_limit without reading buffer.
+        release2 = threading.Event()
+        rm_calls.clear()
+        proc2 = _FakePopen(stderr_bytes=b"e" * (MAX_JSON_BYTES + 128), returncode=0)
+        proc2.stdout = _BlockingPipe(release2, payload=valid_out)  # type: ignore[assignment]
+        try:
+            with (
+                mock.patch.object(cr, "_THREAD_JOIN_TIMEOUT_SECONDS", 0.05),
+                mock.patch.object(cr, "_FINALLY_JOIN_TIMEOUT_SECONDS", 0.02),
+                mock.patch.object(cr.shutil, "which", return_value="/usr/local/bin/docker"),
+                mock.patch.object(cr.subprocess, "Popen", return_value=proc2),
+                mock.patch.object(cr.subprocess, "run", side_effect=fake_run),
+                mock.patch.object(cr, "load_json_bytes", side_effect=AssertionError("must not read live buffer")),
+            ):
+                policy, report = cr.run_policy_container(V, "cand", "fpl-policy:local", ["python3"], 2)
+        finally:
+            release2.set()
+
+        self.assertEqual(report["status"], "output_limit")
+        self.assertEqual(policy["policies"]["cand"], {})
+        self.assertGreaterEqual(len(rm_calls), 1)
 
     def test_cli_run_policy_mutual_exclusion_and_dispatch(self):
         with tempfile.TemporaryDirectory() as td:
