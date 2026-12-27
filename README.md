@@ -12,7 +12,7 @@ endorsed by, or an official product of the Premier League; Fantasy Premier
 League and related marks belong to their respective owners.
 
 The code and fictional fixtures in this repository are available under the
-[MIT license](LICENSE). Third-party sources and trademarks retain their own
+[Apache-2.0 license](LICENSE). Third-party sources and trademarks retain their own
 rights; no third-party dataset is redistributed.
 
 ## Run
