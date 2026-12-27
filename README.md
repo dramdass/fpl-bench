@@ -85,8 +85,9 @@ The oracle manifest also binds every outcome digest to the visible manifest.
 
 All observations and actions are synthetic; the scores are correctness tests,
 not evidence that any method wins at FPL. The candidate process may be run
-with only the visible directory; actual adversarial isolation remains future
-work.
+with only the visible directory; for untrusted policies, use
+`run-policy --container-image` (isolated OCI container) rather than
+`--trusted-local` (see below).
 
 ## Policy runner: isolated OCI container vs. trusted local subprocess
 
@@ -160,15 +161,17 @@ binds visible, candidate and outcome content. Duplicate JSON keys, missing or
 duplicate outcome labels, future-dated evidence, mismatched ancestry and altered
 transition receipts fail closed. The candidate command has no outcome argument
 and operates with a standalone copy of the visible directory. Tests exercise
-that path. The separation is a **data/API boundary**, not an OS security sandbox:
-for real untrusted agents mount only visible inputs read-only in an isolated
-execution environment, with no network or oracle access, then score elsewhere.
+that path. The standalone `suite-inputs`/`suite-submit` workflow and
+`--trusted-local` subprocess mode provide a **data/API boundary**, not an OS
+security sandbox: for untrusted agents, use `run-policy --container-image`
+(non-root, `--network=none`, `--read-only`, `--cap-drop=ALL`, no oracle access)
+or an equivalent isolated execution environment, then score elsewhere.
 Hashes establish content identity, not authenticity of a claimed observation
 time; real ingest needs trusted timestamps and append-only capture.
 
 The ATIF-v1.8 trace is explicitly marked partial (candidate decisions only).
 No outcome is embedded and no ATIF-v2 schema is claimed. Validate with the
-public pinned ATIF-evals v0.1.11. The independent replay report is separate;
+public pinned ATIF-evals v0.1.12. The independent replay report is separate;
 do not substitute the decision trace for ground truth.
 
 ## Implemented rules and limitations
